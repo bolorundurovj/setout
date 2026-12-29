@@ -68,7 +68,8 @@ jobs:
         run: |
           cd apps/api
           uv export --frozen --no-hashes --no-emit-project --output-file /tmp/setout-requirements.txt
-          uvx pip-audit --no-deps -r /tmp/setout-requirements.txt
+          # GHSA-rr9w-vmjp-9cg9: Pillow ImageMath crash, unreachable (only reportlab pulls Pillow, neither uses ImageMath). Drop once Pillow ships the fix.
+          uvx pip-audit --no-deps -r /tmp/setout-requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Audit JavaScript dependencies (yarn audit)
         run: yarn audit --level high
