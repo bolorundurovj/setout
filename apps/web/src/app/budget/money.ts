@@ -8,7 +8,9 @@ export function toMajor(minor: number, exponent: number): number {
 
 const formatters = new Map<string, Intl.NumberFormat>();
 
-function formatter(key: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+// Keyed by the full options so two callers with different digit rules never share a formatter.
+function formatter(options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = JSON.stringify(options);
   let result = formatters.get(key);
   if (!result) {
     result = new Intl.NumberFormat('en', options);
@@ -26,7 +28,7 @@ export function formatMoney(minor: number, code: string, exponent: number): stri
   const major = toMajor(minor, exponent);
   const digits = digitsFor(minor, exponent);
   try {
-    return formatter(`currency-${code}-${digits}`, {
+    return formatter({
       style: 'currency',
       currency: code,
       currencyDisplay: 'narrowSymbol',
@@ -41,7 +43,7 @@ export function formatMoney(minor: number, code: string, exponent: number): stri
 /** Displays major units with the precision of the project currency. */
 export function formatAmount(minor: number, exponent: number): string {
   const digits = digitsFor(minor, exponent);
-  return formatter(`amount-${digits}`, {
+  return formatter({
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(toMajor(minor, exponent));
@@ -56,7 +58,7 @@ export function formatNumber(value: number | string, maxDecimals = 2): string {
   if (!Number.isFinite(parsed)) {
     return String(value);
   }
-  return formatter(`amount-${maxDecimals}`, { maximumFractionDigits: maxDecimals }).format(parsed);
+  return formatter({ maximumFractionDigits: maxDecimals }).format(parsed);
 }
 
 // Commas and spaces are accepted only between groups of three digits, so "12,50"
