@@ -1,19 +1,21 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { PersonCurrencyTotal, PersonRead } from '@setout/api-client';
 import { formatMoney } from '../budget/money';
-import { ButtonComponent } from '../ui/button.component';
 import { debounce } from '../ui/debounce';
+import { IconComponent } from '../ui/icon.component';
 import { PaginationComponent } from '../ui/pagination.component';
+import { PAGE_SIZE } from '../ui/paging';
+import { type CurrencyFigure, byCurrency, figureMoney } from '../vendors/record-expenses';
 import { ToggleComponent } from '../ui/toggle.component';
 import { TopbarComponent } from '../ui/topbar.component';
-import { PersonService } from './person.service';
+import { PersonService, type PersonProjectBalance } from './person.service';
 
 @Component({
   selector: 'app-people',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, PaginationComponent, ToggleComponent, TopbarComponent],
+  imports: [IconComponent, PaginationComponent, RouterLink, ToggleComponent, TopbarComponent],
   templateUrl: './people.component.html',
   styleUrl: './people.component.scss',
 })
@@ -22,6 +24,8 @@ export class PeopleComponent {
   private readonly router = inject(Router);
 
   readonly notSet = '—';
+  readonly pageSize = PAGE_SIZE;
+  readonly balances = signal<Map<string, PersonProjectBalance[]> | null>(null);
 
   readonly search = signal('');
   readonly includeArchived = signal(false);
@@ -31,6 +35,7 @@ export class PeopleComponent {
 
   constructor() {
     void this.personService.load();
+    void this.personService.allBalances().then((balances) => this.balances.set(balances));
     inject(DestroyRef).onDestroy(() => this.debouncedSearch.cancel());
   }
 
@@ -61,20 +66,40 @@ export class PeopleComponent {
     void this.router.navigate(['/people/new']);
   }
 
-  peopleCountLabel(): string {
-    const total = this.personService.total();
-    return `${total} ${total === 1 ? 'person' : 'people'}`;
+  /** Advance still held per currency; a person owed money holds nothing. */
+  heldBy(personId: string): CurrencyFigure[] {
+    const rows = (this.balances()?.get(personId) ?? []).filter((row) => row.balance_amount > 0);
+    return byCurrency(
+      rows.map((row) => ({
+        currency_code: row.currency_code,
+        currency_exponent: row.currency_exponent,
+        amount: row.balance_amount,
+      })),
+    );
   }
 
-  archivedLabel(): string {
-    return this.includeArchived() ? 'Hide archived' : 'Show archived';
-  }
-
-  countLabel(person: PersonRead): string {
-    if (person.expense_count === 0) {
-      return 'no expenses yet';
+  subtitle(person: PersonRead): string {
+    const parts: string[] = [];
+    if (person.role) {
+      parts.push(person.role);
     }
-    return person.expense_count === 1 ? '1 expense' : `${person.expense_count} expenses`;
+    const rows = this.balances()?.get(person.id) ?? [];
+    const holding = rows.filter((row) => row.balance_amount > 0).map((row) => row.project_name);
+    const owed = rows.filter((row) => row.balance_amount < 0).map((row) => row.project_name);
+    if (holding.length > 0) {
+      parts.push(`Holds an advance on ${holding.join(', ')}`);
+    }
+    if (owed.length > 0) {
+      parts.push(`Is owed money on ${owed.join(', ')}`);
+    }
+    if (person.archived_at) {
+      parts.push('Archived');
+    }
+    return parts.join(' · ');
+  }
+
+  money(figure: CurrencyFigure): string {
+    return figureMoney(figure);
   }
 
   formatSpent(total: PersonCurrencyTotal): string {

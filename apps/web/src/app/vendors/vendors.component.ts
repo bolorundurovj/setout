@@ -1,19 +1,20 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { VendorCurrencyTotal, VendorRead } from '@setout/api-client';
 import { formatMoney } from '../budget/money';
-import { ButtonComponent } from '../ui/button.component';
 import { debounce } from '../ui/debounce';
+import { IconComponent } from '../ui/icon.component';
 import { PaginationComponent } from '../ui/pagination.component';
+import { PAGE_SIZE } from '../ui/paging';
 import { ToggleComponent } from '../ui/toggle.component';
 import { TopbarComponent } from '../ui/topbar.component';
-import { VendorService } from './vendor.service';
+import { VendorService, type VendorCommitments } from './vendor.service';
 
 @Component({
   selector: 'app-vendors',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, PaginationComponent, ToggleComponent, TopbarComponent],
+  imports: [IconComponent, PaginationComponent, RouterLink, ToggleComponent, TopbarComponent],
   templateUrl: './vendors.component.html',
   styleUrl: './vendors.component.scss',
 })
@@ -22,6 +23,8 @@ export class VendorsComponent {
   private readonly router = inject(Router);
 
   readonly notSet = '—';
+  readonly pageSize = PAGE_SIZE;
+  readonly commitments = signal<Map<string, VendorCommitments> | null>(null);
 
   readonly search = signal('');
   readonly includeArchived = signal(false);
@@ -31,6 +34,7 @@ export class VendorsComponent {
 
   constructor() {
     void this.vendorService.load();
+    void this.vendorService.commitmentCounts().then((counts) => this.commitments.set(counts));
     inject(DestroyRef).onDestroy(() => this.debouncedSearch.cancel());
   }
 
@@ -61,14 +65,24 @@ export class VendorsComponent {
     void this.router.navigate(['/vendors/new']);
   }
 
-  countLabel(): string {
-    const total = this.vendorService.total();
-    const label = `${total} ${total === 1 ? 'vendor' : 'vendors'}`;
-    return `${label} · shared across all projects`;
-  }
-
-  archivedLabel(): string {
-    return this.includeArchived() ? 'Hide archived' : 'Show archived';
+  subtitle(vendor: VendorRead): string {
+    const parts: string[] = [];
+    if (vendor.trade) {
+      parts.push(vendor.trade);
+    }
+    const counts = this.commitments()?.get(vendor.id);
+    if (counts?.agreements) {
+      parts.push(counts.agreements === 1 ? '1 agreement' : `${counts.agreements} agreements`);
+    }
+    if (counts?.deliveries) {
+      parts.push(
+        counts.deliveries === 1 ? '1 delivery due' : `${counts.deliveries} deliveries due`,
+      );
+    }
+    if (vendor.archived_at) {
+      parts.push('Archived');
+    }
+    return parts.join(' · ');
   }
 
   contactLabel(vendor: VendorRead): string {

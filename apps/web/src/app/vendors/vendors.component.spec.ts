@@ -1,6 +1,6 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { VendorRead } from '@setout/api-client';
 import { SEARCH_DEBOUNCE_MS } from '../ui/debounce';
 import { VendorService } from './vendor.service';
@@ -31,6 +31,8 @@ describe('VendorsComponent', () => {
   let loads: { search?: string; archived?: boolean }[];
   let navigations: unknown[][];
 
+  let fixture: ComponentFixture<VendorsComponent>;
+
   function render(initial: VendorRead[] = [vendor()]) {
     rows = initial;
     loads = [];
@@ -45,6 +47,7 @@ describe('VendorsComponent', () => {
       loading: () => false,
       saving: () => false,
       error: () => null,
+      commitmentCounts: async () => new Map([['v1', { agreements: 1, deliveries: 2 }]]),
       load: async (search?: string, includeArchived?: boolean) =>
         void loads.push({ search, archived: includeArchived }),
       goTo: async () => undefined,
@@ -60,12 +63,13 @@ describe('VendorsComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [VendorsComponent],
-      providers: [
-        { provide: Router, useValue: { navigate: (...args: unknown[]) => navigations.push(args) } },
-        { provide: VendorService, useValue: vendors },
-      ],
+      providers: [provideRouter([]), { provide: VendorService, useValue: vendors }],
     });
-    const fixture = TestBed.createComponent(VendorsComponent);
+    TestBed.inject(Router).navigate = (...args: unknown[]) => {
+      navigations.push(args);
+      return Promise.resolve(true);
+    };
+    fixture = TestBed.createComponent(VendorsComponent);
     fixture.detectChanges();
     return fixture.componentInstance;
   }
@@ -112,18 +116,17 @@ describe('VendorsComponent', () => {
     expect(component.phoneLabel(vendor({ phone: null }))).toBe('—');
   });
 
-  it('counts the vendors and notes they are shared across projects', () => {
-    expect(render([vendor()]).countLabel()).toBe('1 vendor · shared across all projects');
-    expect(render([vendor(), vendor({ id: 'v2' })]).countLabel()).toBe(
-      '2 vendors · shared across all projects',
-    );
-  });
-
-  it('switches the archive toggle label', async () => {
+  it('keeps the Show Archived label and reflects the state on the switch', async () => {
     const component = render();
-    expect(component.archivedLabel()).toBe('Show archived');
+    const fixtureSwitch = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[role="switch"]') as HTMLElement;
+    fixture.detectChanges();
+    expect(fixtureSwitch().textContent?.trim()).toBe('Show Archived');
+    expect(fixtureSwitch().getAttribute('aria-checked')).toBe('false');
     await component.setIncludeArchived(true);
-    expect(component.archivedLabel()).toBe('Hide archived');
+    fixture.detectChanges();
+    expect(fixtureSwitch().textContent?.trim()).toBe('Show Archived');
+    expect(fixtureSwitch().getAttribute('aria-checked')).toBe('true');
   });
 
   it('opens the new vendor form', () => {
@@ -134,5 +137,15 @@ describe('VendorsComponent', () => {
   it('formats a total in its own currency', () => {
     const component = render();
     expect(component.formatSpent(vendor().totals[0])).toContain('750,000');
+  });
+
+  it('adds agreement and delivery counts to the trade in the subtitle', async () => {
+    const component = render();
+    await Promise.resolve();
+    expect(component.subtitle(vendor())).toBe('a trade · 1 agreement · 2 deliveries due');
+    expect(component.subtitle(vendor({ id: 'v2', trade: null }))).toBe('');
+    expect(component.subtitle(vendor({ id: 'v2', archived_at: '2026-01-02T00:00:00Z' }))).toBe(
+      'a trade · Archived',
+    );
   });
 });

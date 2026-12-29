@@ -1,0 +1,524 @@
+@use '../shared/breakpoints' as bp;
+
+// Shared by the vendor, person and item screens.
+
+@mixin record-list {
+  .list-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .search-box {
+    flex: 1 1 260px;
+    max-width: 406px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--ink-3);
+
+    &:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: none;
+      font: 400 14px/1.2 var(--font-text);
+      color: var(--ink);
+
+      &::placeholder {
+        color: var(--ink-4);
+      }
+    }
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .table-card {
+    padding: 0;
+    overflow-x: auto;
+  }
+
+  .records {
+    min-width: 680px;
+
+    @each $width in 12, 14, 16, 18, 20, 34, 40, 46 {
+      .w-#{$width} {
+        width: $width * 1%;
+      }
+    }
+
+    td {
+      color: var(--ink-2);
+    }
+
+    td.r {
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .cell-main {
+      line-height: 1.25;
+
+      .sub {
+        display: block;
+        margin-top: 2px;
+        line-height: 1.25;
+      }
+    }
+
+    tr.archived .record-link {
+      color: var(--ink-3);
+    }
+  }
+
+  .record-link {
+    display: block;
+    font-weight: 600;
+    color: var(--ink);
+
+    &:hover {
+      color: var(--accent);
+    }
+  }
+
+  .amount {
+    display: block;
+  }
+
+  @media (max-width: bp.$phone) {
+    .search-box {
+      max-width: none;
+    }
+
+    .spacer {
+      display: none;
+    }
+
+    .records {
+      min-width: 0;
+      display: block;
+
+      thead {
+        display: none;
+      }
+
+      tbody {
+        display: block;
+      }
+
+      tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      tbody tr:last-child {
+        border-bottom: 0;
+      }
+
+      td {
+        padding: 0;
+        border: 0;
+      }
+
+      .cell-main {
+        grid-column: 1;
+        grid-row: 1;
+      }
+
+      .cell-figure {
+        grid-column: 2;
+        grid-row: 1;
+      }
+
+      .cell-extra {
+        grid-column: 1 / -1;
+        text-align: left;
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--ink-3);
+
+        &::before {
+          content: attr(data-label) ': ';
+        }
+      }
+    }
+  }
+}
+
+@mixin record-detail {
+  .record-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .titles {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .btn2.quiet {
+    color: var(--ink-3);
+  }
+
+  .confirm-delete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .danger-text {
+    color: var(--danger-ink);
+  }
+
+  .delete-input {
+    width: 140px;
+  }
+
+  .stats {
+    padding: 20px 22px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 18px;
+  }
+
+  .stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+
+    &.info .lbl,
+    &.info .stat-figure {
+      color: var(--info-ink);
+    }
+
+    &.warn .lbl,
+    &.warn .stat-figure {
+      color: var(--warn-ink);
+    }
+  }
+
+  .stat-figure {
+    font: 600 24px/normal var(--font-head);
+    color: var(--ink);
+  }
+
+  .split > .main-col.stack {
+    gap: 20px;
+  }
+
+  .table-card {
+    padding: 0;
+    overflow-x: auto;
+  }
+
+  .card-title {
+    padding: 18px 18px 12px;
+  }
+
+  .history-title {
+    margin-bottom: 12px;
+  }
+
+  .card-note {
+    margin: 0;
+    padding: 0 18px 18px;
+  }
+
+  .records {
+    min-width: 560px;
+
+    .w-expense {
+      width: 46%;
+    }
+
+    .w-project {
+      width: 30%;
+    }
+
+    td a {
+      color: var(--ink-2);
+
+      &:hover {
+        color: var(--accent);
+      }
+    }
+
+    td a.row-link {
+      font-weight: 500;
+      color: var(--ink);
+
+      &:hover {
+        color: var(--accent);
+      }
+    }
+
+    .sub {
+      display: block;
+      margin-top: 2px;
+    }
+  }
+
+  .card-note.pager {
+    padding-top: 12px;
+  }
+
+  .history-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .records + .card-note {
+    padding-top: 12px;
+  }
+
+  .banner.card-note {
+    margin: 0 18px 18px;
+    padding: 12px 14px;
+  }
+
+  .strong {
+    font-weight: 500;
+  }
+
+  .balance-due {
+    color: var(--warn-ink);
+  }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 16px;
+  }
+
+  .deliveries {
+    gap: 12px;
+  }
+
+  .delivery {
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .delivery-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    line-height: 1.25;
+
+    .sub {
+      line-height: 1.25;
+    }
+
+    .tag {
+      margin-left: 6px;
+    }
+  }
+
+  .delivery-description {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .facts {
+    padding: 8px 20px 12px;
+    display: flex;
+    flex-direction: column;
+
+    .h2 {
+      padding: 10px 0;
+    }
+  }
+
+  .fact {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 0;
+    border-top: 1px solid var(--hairline);
+    font-size: 14px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+
+    .lbl {
+      line-height: 1.2;
+    }
+  }
+
+  .notes {
+    white-space: pre-line;
+  }
+
+  @media (max-width: bp.$phone) {
+    .delivery {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .stats {
+      padding: 16px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .stat-figure {
+      font-size: 20px;
+    }
+
+    .split > .side-col.facts {
+      order: -1;
+    }
+
+    .records {
+      min-width: 0;
+      display: block;
+
+      thead {
+        display: none;
+      }
+
+      tbody,
+      tfoot {
+        display: block;
+      }
+
+      tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px;
+        padding: 14px 16px;
+        border-top: 1px solid var(--hairline);
+      }
+
+      tfoot tr {
+        background: var(--subtle);
+        font-weight: 600;
+      }
+
+      td {
+        padding: 0;
+        border: 0;
+        background: none;
+      }
+
+      .cell-main {
+        grid-column: 1;
+        grid-row: 1;
+      }
+
+      .cell-figure {
+        grid-column: 2;
+        grid-row: 1;
+      }
+
+      .cell-extra {
+        grid-column: 1 / -1;
+        text-align: left;
+        font-size: 13px;
+        color: var(--ink-3);
+
+        &::before {
+          content: attr(data-label) ': ';
+        }
+      }
+    }
+  }
+}
+
+@mixin record-form {
+  .titles {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    .sub {
+      margin: 0;
+    }
+  }
+
+  .record-form {
+    max-width: 690px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .record-form textarea.in {
+    min-height: 0;
+    line-height: 1.25;
+  }
+
+  .required {
+    font-weight: 400;
+    color: var(--danger-ink);
+  }
+
+  .hint {
+    font: 400 13px/1.45 var(--font-text);
+    color: var(--ink-3);
+  }
+
+  .hint-line {
+    margin: 0;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .form-actions {
+    display: flex;
+    gap: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  @media (max-width: bp.$phone) {
+    .record-form {
+      padding: 20px 16px;
+    }
+
+    .pair {
+      grid-template-columns: 1fr;
+    }
+  }
+}

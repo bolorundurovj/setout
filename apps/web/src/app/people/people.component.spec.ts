@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { PersonRead } from '@setout/api-client';
 import type { RequestStatus } from '../ui/request-status';
 import { PeopleComponent } from './people.component';
@@ -54,16 +54,18 @@ describe('PeopleComponent', () => {
       restore: async () => undefined,
       get: async () => null,
       expenseSummary: async () => null,
+      allBalances: async () => null,
     };
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [PeopleComponent],
-      providers: [
-        { provide: Router, useValue: { navigate: (...args: unknown[]) => navigations.push(args) } },
-        { provide: PersonService, useValue: people },
-      ],
+      providers: [provideRouter([]), { provide: PersonService, useValue: people }],
     });
+    TestBed.inject(Router).navigate = (...args: unknown[]) => {
+      navigations.push(args);
+      return Promise.resolve(true);
+    };
     fixture = TestBed.createComponent(PeopleComponent);
     fixture.detectChanges();
     return fixture.componentInstance;
@@ -81,28 +83,22 @@ describe('PeopleComponent', () => {
     expect(navigations[0][0]).toEqual(['/people', 'pe1']);
   });
 
-  it('counts the people', () => {
-    expect(render([person()]).peopleCountLabel()).toBe('1 person');
-    expect(render([person(), person({ id: 'pe2' })]).peopleCountLabel()).toBe('2 people');
-  });
-
-  it('switches the archive toggle label', async () => {
+  it('keeps the Show Archived label and reflects the state on the switch', async () => {
     const component = render();
-    expect(component.archivedLabel()).toBe('Show archived');
+    const fixtureSwitch = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[role="switch"]') as HTMLElement;
+    fixture.detectChanges();
+    expect(fixtureSwitch().textContent?.trim()).toBe('Show Archived');
+    expect(fixtureSwitch().getAttribute('aria-checked')).toBe('false');
     await component.setIncludeArchived(true);
-    expect(component.archivedLabel()).toBe('Hide archived');
+    fixture.detectChanges();
+    expect(fixtureSwitch().textContent?.trim()).toBe('Show Archived');
+    expect(fixtureSwitch().getAttribute('aria-checked')).toBe('true');
   });
 
   it('opens the new person form', () => {
     render().newPerson();
     expect(navigations[0][0]).toEqual(['/people/new']);
-  });
-
-  it('describes the expense count in words', () => {
-    const component = render();
-    expect(component.countLabel(person({ expense_count: 0 }))).toBe('no expenses yet');
-    expect(component.countLabel(person({ expense_count: 1 }))).toBe('1 expense');
-    expect(component.countLabel(person({ expense_count: 2 }))).toBe('2 expenses');
   });
 
   it('formats a total in its own currency', () => {
@@ -127,5 +123,39 @@ describe('PeopleComponent', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent;
     expect(text).not.toContain('No people yet.');
     expect(text).not.toContain('Loading people…');
+  });
+
+  it('shows the advance held per currency and who holds or is owed money', () => {
+    const component = render();
+    const row = (project: string, currency: string, balance: number) => ({
+      person_id: 'pe1',
+      person_name: 'A Person',
+      project_id: project,
+      project_name: project,
+      currency_code: currency,
+      currency_exponent: 2,
+      advanced_amount: 0,
+      spent_amount: 0,
+      balance_amount: balance,
+    });
+    component.balances.set(
+      new Map([
+        [
+          'pe1',
+          [
+            row('Jacaranda', 'NGN', 30_000_00),
+            row('Palm', 'NGN', 2_500_00),
+            row('Lekki', 'USD', -50_00),
+          ],
+        ],
+      ]),
+    );
+    const held = component.heldBy('pe1');
+    expect(held.map((h) => [h.currency_code, h.amount])).toEqual([['NGN', 32_500_00]]);
+    expect(component.money(held[0])).toContain('32,500');
+    expect(component.subtitle(person())).toBe(
+      'a role · Holds an advance on Jacaranda, Palm · Is owed money on Lekki',
+    );
+    expect(component.heldBy('nobody')).toEqual([]);
   });
 });

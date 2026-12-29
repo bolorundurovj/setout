@@ -11,8 +11,8 @@ test('archiving and permanently deleting a vendor requires DELETE confirmation',
   await expect(page.getByRole('heading', { name })).toBeVisible();
 
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
-  await page.getByRole('button', { name: 'Confirm archive', exact: true }).click();
   await expect(page.getByText('This vendor is archived.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const deleteButton = page.getByRole('button', { name: 'Delete', exact: true });
@@ -24,6 +24,6 @@ test('archiving and permanently deleting a vendor requires DELETE confirmation',
   await deleteButton.click();
 
   await expect(page).toHaveURL(/\/vendors$/);
-  await page.getByRole('switch', { name: /Show archived/i }).click();
+  await page.getByRole('switch', { name: 'Show Archived' }).click();
   await expect(page.getByText(name)).toHaveCount(0);
 });

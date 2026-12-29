@@ -58,6 +58,7 @@ describe('VendorDetailComponent page title via the router', () => {
               vendor(id, id === 'v1' ? 'Corner Depot Cement' : 'Riverside Sawmill'),
             expenseSummary: async () => null,
             agreements: async () => [],
+            activity: async () => ({ expenses: [], projectNames: new Map() }),
           },
         },
         {

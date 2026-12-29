@@ -1,124 +1,250 @@
 <div class="page">
-  <a class="link t-mono back" routerLink="/people">&#8592; People</a>
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a routerLink="/people">People</a>
+    <span class="sep" aria-hidden="true">/</span>
+    <span aria-current="page">{{ person()?.name ?? 'Person' }}</span>
+  </nav>
 
   @if (loading()) {
-    <div class="card"><p class="t-body">Loading…</p></div>
+    <p class="t-small muted" role="status">Loading…</p>
   } @else if (person(); as p) {
-    @if (p.archived_at) {
-      <p class="banner warn t-small">
-        This person is archived. Their expenses are still included in totals. They are no longer
-        listed as a payer on the expense form.
-      </p>
-    }
-
-    <div class="head">
-      <div class="identity">
+    <header class="record-head">
+      <div class="titles">
         <h1 class="t-display">{{ p.name }}</h1>
-        <p class="t-small">{{ p.role ?? notSet }} &middot; {{ countLabel(p) }}</p>
+        <span class="sub">{{ subtitle(p) }}</span>
       </div>
-      <div class="head-actions">
+      <div class="actions">
         @if (!p.archived_at) {
-          <app-button variant="secondary" (pressed)="edit()">Edit</app-button>
-          <app-archive-confirm text="Archive" (confirmed)="archive()" />
+          <button type="button" class="btn2 quiet" (click)="archive()">Archive</button>
+          <button type="button" class="btn2" (click)="edit()">Edit</button>
         } @else if (pendingDelete()) {
           <div class="confirm-delete">
             <span class="t-small danger-text">Type DELETE to confirm:</span>
             <input
               appDeleteConfirm
-              class="input-field delete-input"
+              class="in delete-input"
               [value]="deleteConfirmationText()"
               (input)="deleteConfirmationText.set(value($event))"
             />
-            <app-button
-              variant="danger"
+            <button
+              type="button"
+              class="btn-danger"
               [disabled]="!canConfirmDelete()"
-              (pressed)="deletePermanently()"
+              (click)="deletePermanently()"
             >
               Delete
-            </app-button>
-            <app-button variant="secondary" (pressed)="cancelDelete()">Cancel</app-button>
+            </button>
+            <button type="button" class="btn2" (click)="cancelDelete()">Cancel</button>
           </div>
         } @else {
-          <app-button (pressed)="restore()">Restore</app-button>
-          <app-button variant="danger" (pressed)="requestDelete()">Delete</app-button>
+          <button type="button" class="btn" (click)="restore()">Restore</button>
+          <button type="button" class="btn-danger" (click)="requestDelete()">Delete</button>
         }
       </div>
-    </div>
+    </header>
 
-    <div class="facts">
-      <div class="fact">
-        <span class="t-micro">Phone</span>
-        <span class="t-body t-mono">{{ p.phone ?? notSet }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Spent</span>
-        @if (expenseSummary(); as s) {
-          @if (spentTotals(s).length === 0) {
-            <span class="fact-figure t-mono">{{ notSet }}</span>
-          } @else {
-            @for (t of spentTotals(s); track t.currency_code) {
-              <span class="fact-figure t-mono">{{ formatTotal(t) }}</span>
-            }
-          }
-        } @else {
-          <span class="fact-figure t-mono">{{ notSet }}</span>
-        }
-      </div>
-    </div>
+    @if (p.archived_at) {
+      <p class="banner warn">
+        This person is archived. Their expenses are still included in totals. They are no longer
+        listed as a payer on the expense form.
+      </p>
+    }
 
-    <p class="t-small muted">
-      Advances and balances are tracked per project, on each project's Agreements and Advances tab.
-    </p>
-
-    <section class="block">
-      <h2 class="t-heading">Expenses</h2>
-
-      @if (expenseSummary(); as s) {
-        @if (s.projects.length === 0) {
-          <div class="card"><p class="t-body">No expenses yet.</p></div>
-        } @else {
-          <div class="table">
-            <div class="row head-row">
-              <span class="t-micro">Project</span>
-              <span class="t-micro right">Expenses</span>
-              <span class="t-micro right">Spent</span>
-            </div>
-            @for (row of s.projects; track row.project_id) {
-              <div class="row">
-                <a class="t-small link" [routerLink]="['/projects', row.project_id]">{{
-                  row.project_name
-                }}</a>
-                <span class="right t-mono muted">{{ row.expense_count }}</span>
-                <span class="right t-mono figure">{{ formatSpent(row) }}</span>
-              </div>
-            }
-            @for (t of spentTotals(s); track t.currency_code) {
-              <div class="row total">
-                <span class="total-label">Total {{ t.currency_code }}</span>
-                <span class="right t-mono muted">{{ t.expense_count }}</span>
-                <span class="right t-mono total-figure">{{ formatTotal(t) }}</span>
-              </div>
-            }
+    <section class="card stats" aria-label="Summary">
+      @for (stat of advanceStats(); track stat.balance.currency_code) {
+        <div class="stat-cell">
+          <span class="lbl">Advance Given{{ stat.suffix }}</span>
+          <span class="stat-figure num">{{ money(stat.advanced) }}</span>
+        </div>
+        <div class="stat-cell">
+          <span class="lbl">Spent from It{{ stat.suffix }}</span>
+          <span class="stat-figure num">{{ money(stat.spent) }}</span>
+        </div>
+        <div
+          class="stat-cell"
+          [class.info]="stat.balance.amount > 0"
+          [class.warn]="stat.balance.amount < 0"
+        >
+          <span class="lbl">{{ figureLabel(stat.balance.amount) }}{{ stat.suffix }}</span>
+          <span class="stat-figure num">{{ absoluteMoney(stat.balance) }}</span>
+        </div>
+      } @empty {
+        @for (stat of paidStats(); track stat.figure.currency_code) {
+          <div class="stat-cell">
+            <span class="lbl">{{ stat.label }}</span>
+            <span class="stat-figure num">{{ money(stat.figure) }}</span>
           </div>
-          <p class="t-small muted">
-            Totals are shown per project so that currencies are never combined.
-          </p>
         }
-      } @else {
-        <p class="banner warn t-small">Could not load the expenses.</p>
+        <div class="stat-cell">
+          <span class="lbl">Expenses Paid</span>
+          <span class="stat-figure num">{{ p.expense_count }}</span>
+        </div>
       }
     </section>
 
-    @if (p.notes) {
-      <section class="block">
-        <h2 class="t-heading">Notes</h2>
-        <p class="t-body">{{ p.notes }}</p>
-      </section>
-    }
+    <div class="split">
+      <div class="main-col stack">
+        <section class="card table-card">
+          <h2 class="h2 card-title">Expenses Paid</h2>
+          @if (expenses(); as rows) {
+            @if (rows.length === 0) {
+              <p class="t-small card-note">
+                @if (hasUnlistedExpenses()) {
+                  Their expenses are on archived projects, which are not listed here.
+                } @else {
+                  No expenses yet. Select this person under Paid By on an expense.
+                }
+              </p>
+            } @else {
+              <table class="t records">
+                <thead>
+                  <tr>
+                    <th scope="col" class="w-expense">Expense</th>
+                    <th scope="col" class="w-project">Project</th>
+                    <th scope="col" class="r">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of pagedExpenses(); track row.id) {
+                    <tr>
+                      <td class="cell-main">
+                        <a
+                          class="row-link"
+                          [routerLink]="['/projects', row.project_id, 'expenses']"
+                          [queryParams]="{ expense: row.id }"
+                          >{{ row.description }} &middot; {{ day(row.spent_on) }}</a
+                        >
+                      </td>
+                      <td class="cell-extra" data-label="Project">
+                        <a [routerLink]="['/projects', row.project_id]">{{ row.project_name }}</a>
+                      </td>
+                      <td class="cell-figure r num strong">{{ expenseMoney(row) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              @if (rows.length > pageSize) {
+                <div class="card-note pager">
+                  <app-pagination
+                    [total]="rows.length"
+                    [page]="expensePage()"
+                    noun="expenses"
+                    (pageChange)="expensePage.set($event)"
+                  />
+                </div>
+              }
+              @if (hasUnlistedExpenses()) {
+                <p class="t-small muted card-note">
+                  Expenses on archived projects are counted in their totals but not listed.
+                </p>
+              }
+            }
+          } @else {
+            <p class="banner warn card-note">Could not load the expenses.</p>
+          }
+        </section>
+
+        <section class="card table-card">
+          <h2 class="h2 card-title">Advances</h2>
+          @if (advances() === null || balances() === null) {
+            <p class="banner warn card-note">Could not load the advances.</p>
+          } @else if (advances()?.length === 0) {
+            <p class="t-small card-note">
+              No advances. Advances are given on a project's Commitments tab.
+            </p>
+          } @else {
+            <table class="t records">
+              <thead>
+                <tr>
+                  <th scope="col" class="w-expense">Advance</th>
+                  <th scope="col" class="w-project">Project</th>
+                  <th scope="col" class="r">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of pagedAdvances(); track row.id) {
+                  <tr>
+                    <td class="cell-main">
+                      <a
+                        class="row-link"
+                        [routerLink]="['/projects', row.project_id, 'commitments']"
+                        >Advance &middot; {{ day(row.given_on) }}</a
+                      >
+                      @if (row.notes) {
+                        <span class="sub">{{ row.notes }}</span>
+                      }
+                    </td>
+                    <td class="cell-extra" data-label="Project">
+                      <a [routerLink]="['/projects', row.project_id]">{{ row.project_name }}</a>
+                    </td>
+                    <td class="cell-figure r num strong">{{ advanceMoney(row) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if ((advances()?.length ?? 0) > pageSize) {
+              <div class="card-note pager">
+                <app-pagination
+                  [total]="advances()?.length ?? 0"
+                  [page]="advancePage()"
+                  noun="advances"
+                  (pageChange)="advancePage.set($event)"
+                />
+              </div>
+            }
+          }
+        </section>
+      </div>
+
+      <aside class="side-col card facts">
+        <h2 class="h2">Contact</h2>
+        <div class="fact">
+          <span class="lbl">Phone</span>
+          @if (p.phone) {
+            <a class="num" [href]="'tel:' + telOf(p.phone)">{{ p.phone }}</a>
+          } @else {
+            <span>Not set</span>
+          }
+        </div>
+        @if (p.role) {
+          <div class="fact">
+            <span class="lbl">Role</span>
+            <span>{{ p.role }}</span>
+          </div>
+        }
+        <div class="fact">
+          <span class="lbl">Projects</span>
+          <span>{{ projectNames() || 'None' }}</span>
+        </div>
+        @if (p.notes) {
+          <div class="fact">
+            <span class="lbl">Notes</span>
+            <span class="notes">{{ p.notes }}</span>
+          </div>
+        }
+        <div class="fact">
+          <button type="button" class="link history-link" (click)="historyOpen.set(true)">
+            <app-icon name="history" [size]="14" />
+            Change History
+          </button>
+        </div>
+      </aside>
+    </div>
+
+    <app-drawer
+      [open]="historyOpen()"
+      title="Change History"
+      [subtitle]="p.name"
+      (closeRequested)="historyOpen.set(false)"
+    >
+      @if (historyOpen()) {
+        <app-change-history [target]="historyTarget()" />
+      }
+    </app-drawer>
   } @else {
-    <div class="card">
+    <div class="card empty">
       <p class="t-body">Person not found.</p>
-      <p class="t-small"><a class="link" routerLink="/people">Back to People</a></p>
+      <p class="t-small"><a routerLink="/people">Back to People</a></p>
     </div>
   }
 </div>

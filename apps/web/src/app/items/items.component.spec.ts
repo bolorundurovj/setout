@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { ItemPriceSummary, ItemRead } from '@setout/api-client';
 import { ToastService } from '../toast.service';
 import { SEARCH_DEBOUNCE_MS } from '../ui/debounce';
@@ -41,7 +41,6 @@ function item(overrides: Partial<ItemRead> = {}): ItemRead {
 describe('ItemsComponent', () => {
   let rows: ItemRead[];
   let added: unknown[];
-  let archived: string[];
   let searches: (string | undefined)[];
   let pages: number[];
   let navigations: unknown[][];
@@ -51,7 +50,6 @@ describe('ItemsComponent', () => {
   function render(initial: ItemRead[] = [item()]) {
     rows = initial;
     added = [];
-    archived = [];
     searches = [];
     pages = [];
     navigations = [];
@@ -75,7 +73,7 @@ describe('ItemsComponent', () => {
         return addResult;
       },
       edit: async () => null,
-      archive: async (id: string) => void archived.push(id),
+      archive: async () => undefined,
       restore: async () => undefined,
       delete: async () => undefined,
       prices: async () => null,
@@ -86,14 +84,20 @@ describe('ItemsComponent', () => {
     TestBed.configureTestingModule({
       imports: [ItemsComponent],
       providers: [
-        { provide: Router, useValue: { navigate: (...args: unknown[]) => navigations.push(args) } },
+        provideRouter([]),
         { provide: ItemService, useValue: items },
         {
           provide: ToastService,
-          useValue: { show: (message: string, type = 'success') => toasts.push({ message, type }) },
+          useValue: {
+            show: (message: string, type = 'success') => void toasts.push({ message, type }),
+          },
         },
       ],
     });
+    TestBed.inject(Router).navigate = (...args: unknown[]) => {
+      navigations.push(args);
+      return Promise.resolve(true);
+    };
     const fixture = TestBed.createComponent(ItemsComponent);
     fixture.detectChanges();
     return fixture.componentInstance;
@@ -104,45 +108,12 @@ describe('ItemsComponent', () => {
     expect(searches.length).toBe(1);
   });
 
-  it('adds an item with a unit', async () => {
+  it('opens and closes the New Item form', () => {
     const component = render();
-    component.name.set('  Cement  ');
-    component.unit.set(' bag ');
-    expect(component.isValid()).toBe(true);
-
-    await component.save();
-
-    expect(added[0]).toEqual({ name: 'Cement', unit: 'bag' });
+    component.openForm();
+    expect(component.showForm()).toBe(true);
+    component.closeForm();
     expect(component.showForm()).toBe(false);
-    expect(toasts[0].type).toBe('success');
-  });
-
-  it('sends no unit when none is typed', async () => {
-    const component = render();
-    component.name.set('Cement');
-
-    await component.save();
-    expect(added[0]).toEqual({ name: 'Cement', unit: null });
-  });
-
-  it('does not add an item without a name', async () => {
-    const component = render();
-    component.name.set('   ');
-
-    expect(component.isValid()).toBe(false);
-    await component.save();
-    expect(added.length).toBe(0);
-  });
-
-  it('shows an error and keeps the form open when adding fails', async () => {
-    const component = render();
-    addResult = null;
-    component.name.set('Cement');
-
-    await component.save();
-
-    expect(toasts[0].type).toBe('error');
-    expect(component.name()).toBe('Cement');
   });
 
   it('debounces search before loading', () => {
@@ -168,38 +139,30 @@ describe('ItemsComponent', () => {
     expect(navigations[0][0]).toEqual(['/items', 'i1']);
   });
 
-  it('archives an item', async () => {
-    await render().archive('i1');
-    expect(archived).toEqual(['i1']);
+  it('shows the latest purchase date across currencies', () => {
+    const component = render();
+    const dated = item({
+      prices: [
+        price({ last_paid_on: '2026-03-01' }),
+        price({ currency_code: 'USD', last_paid_on: '2026-05-05' }),
+      ],
+    });
+    expect(component.lastBought(dated)).toContain('5 May');
+    expect(component.lastBought(item({ prices: [] }))).toBe(component.notSet);
   });
 
   it('formats the unit, or a placeholder when none is set', () => {
     const component = render();
-    expect(component.unitLabel(item())).toBe('each');
-    expect(component.unitLabel(item({ unit: 'bag' }))).toBe('per bag');
-    expect(component.unitLabel(item({ unit: null }))).toBe(component.notSet);
+    expect(component.unitLabel(item())).toBe('Each');
+    expect(component.unitLabel(item({ unit: 'bag' }))).toBe('Per bag');
+    expect(component.unitLabel(item({ unit: null }))).toBe('No unit recorded');
   });
 
-  it('counts expenses for the item', () => {
+  it('marks archived items in the subtitle', () => {
     const component = render();
-    expect(component.countLabel(item({ purchase_count: 0 }))).toBe('No expenses');
-    expect(component.countLabel(item({ purchase_count: 1 }))).toBe('1 expense');
-    expect(component.countLabel(item({ purchase_count: 5 }))).toBe('5 expenses');
-  });
-
-  it('formats price increases and decreases', () => {
-    const component = render();
-    expect(component.changeLabel(price())).toBe('up 35.0%');
-    expect(component.changeLabel(price({ change_percent: -12 }))).toBe('down 12.0%');
-    expect(component.changeLabel(price({ change_percent: 0 }))).toBe('no change');
-    expect(component.changeLabel(price({ change_percent: null }))).toBe(component.notSet);
-  });
-
-  it('flags only price increases', () => {
-    const component = render();
-    expect(component.hasIncreased(price())).toBe(true);
-    expect(component.hasIncreased(price({ change_percent: -12 }))).toBe(false);
-    expect(component.hasIncreased(price({ change_percent: null }))).toBe(false);
+    expect(component.subtitle(item({ unit: 'bag', archived_at: '2026-01-02T00:00:00Z' }))).toBe(
+      'Per bag · Archived',
+    );
   });
 
   it('formats a price in its own currency', () => {

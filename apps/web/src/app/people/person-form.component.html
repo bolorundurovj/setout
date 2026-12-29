@@ -1,69 +1,73 @@
 <div class="page">
-  <a class="link t-mono back" routerLink="/people">&#8592; People</a>
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a routerLink="/people">People</a>
+    <span class="sep" aria-hidden="true">/</span>
+    <span aria-current="page">{{ title() }}</span>
+  </nav>
 
-  <div class="head">
-    <h1 class="t-display">{{ title() }}</h1>
-    <p class="t-small">{{ subtitle() }}</p>
-  </div>
+  <h1 class="t-display">{{ title() }}</h1>
 
-  <div class="card form">
+  <form class="card record-form" novalidate (submit)="$event.preventDefault(); save()">
     <label class="field">
-      <span class="t-micro">Name (required)</span>
+      <span>Name<span class="required"> · Required</span></span>
       <input
-        class="input-field"
+        class="in"
         type="text"
         autocomplete="off"
         placeholder="Full name"
+        [attr.aria-invalid]="nameError() ? 'true' : null"
+        [attr.aria-describedby]="nameError() ? 'person-name-error' : null"
         [value]="name()"
         (input)="name.set(inputValue($event))"
-        (keyup.enter)="save()"
+        (blur)="nameTouched.set(true)"
       />
+      @if (nameError()) {
+        <span class="field-error" id="person-name-error" role="alert">{{ nameError() }}</span>
+      }
     </label>
-
-    <div class="pair">
-      <label class="field">
-        <span class="t-micro">Role</span>
-        <input
-          class="input-field"
-          type="text"
-          autocomplete="off"
-          placeholder="family, site supervisor, driver"
-          [value]="role()"
-          (input)="role.set(inputValue($event))"
-        />
-      </label>
-      <label class="field">
-        <span class="t-micro">Phone</span>
-        <input
-          class="input-field"
-          type="tel"
-          autocomplete="off"
-          placeholder="Phone number"
-          [value]="phone()"
-          (input)="phone.set(inputValue($event))"
-        />
-      </label>
-    </div>
 
     <label class="field">
-      <span class="t-micro">Notes</span>
+      <span>Phone</span>
       <input
-        class="input-field"
-        type="text"
+        class="in"
+        type="tel"
         autocomplete="off"
-        placeholder="Optional notes"
-        [value]="notes()"
-        (input)="notes.set(inputValue($event))"
+        placeholder="Optional"
+        [value]="phone()"
+        (input)="phone.set(inputValue($event))"
       />
     </label>
 
-    <div class="form-actions">
-      <app-button [disabled]="!isValid()" [loading]="personService.saving()" (pressed)="save()">
-        Save
-      </app-button>
-      <app-button variant="secondary" (pressed)="cancel()">Cancel</app-button>
-    </div>
+    <label class="field">
+      <span>Role</span>
+      <input
+        class="in"
+        type="text"
+        autocomplete="off"
+        placeholder="Family, site supervisor, driver"
+        [value]="role()"
+        (input)="role.set(inputValue($event))"
+      />
+    </label>
 
-    <p class="t-small muted">People are shared across all projects.</p>
-  </div>
+    <label class="field">
+      <span>Notes</span>
+      <textarea
+        class="in"
+        rows="3"
+        placeholder="Optional"
+        [value]="notes()"
+        (input)="notes.set(inputValue($event))"
+      ></textarea>
+    </label>
+
+    <p class="sub hint-line">
+      Recording who paid for an expense is what shows what is outstanding to them.
+    </p>
+
+    <div class="form-actions">
+      <button type="submit" class="btn" [disabled]="personService.saving()">Save</button>
+      <button type="button" class="btn2" (click)="cancel()">Cancel</button>
+    </div>
+  </form>
 </div>

@@ -1,134 +1,235 @@
 <div class="page">
-  <a class="link t-mono back" routerLink="/items">&#8592; Items</a>
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a routerLink="/items">Items</a>
+    <span class="sep" aria-hidden="true">/</span>
+    @if (editing()) {
+      <span aria-current="page">Edit Item</span>
+    } @else {
+      <span aria-current="page">{{ name() || 'Item' }}</span>
+    }
+  </nav>
 
   @if (loading()) {
-    <div class="card"><p class="t-body">Loading price history…</p></div>
-  } @else if (prices(); as detail) {
-    @if (editing()) {
-      <div class="card edit-form">
-        <label class="field">
-          <span class="t-micro">Name (required)</span>
-          <input
-            class="input-field"
-            type="text"
-            autocomplete="off"
-            [value]="editName()"
-            (input)="editName.set(value($event))"
-          />
-        </label>
-        <label class="field">
-          <span class="t-micro">Unit</span>
-          <input
-            class="input-field"
-            type="text"
-            autocomplete="off"
-            placeholder="bag, each, tonne"
-            [value]="editUnit()"
-            (input)="editUnit.set(value($event))"
-          />
-        </label>
-        <div class="form-actions">
-          <app-button [disabled]="!canSaveEdit()" [loading]="items.saving()" (pressed)="saveEdit()">
-            Save
-          </app-button>
-          <app-button variant="secondary" (pressed)="cancelEdit()">Cancel</app-button>
-        </div>
+    <p class="t-small muted" role="status">Loading price history…</p>
+  } @else if (editing() && item()) {
+    <h1 class="t-display">Edit Item</h1>
+    <app-item-form [item]="item()" (saved)="onSaved()" (cancelled)="cancelEdit()" />
+  } @else if (name()) {
+    <header class="record-head">
+      <div class="titles">
+        <h1 class="t-display">{{ name() }}</h1>
+        <span class="sub">{{ subtitle() }}</span>
       </div>
-    } @else {
-      <div class="head">
-        <div class="identity">
-          <h1 class="t-display">{{ detail.name }}</h1>
-          <p class="t-small">{{ unitLabel() }}</p>
-        </div>
-        <app-button variant="secondary" (pressed)="startEdit()">Edit Item</app-button>
+      <div class="actions">
+        @if (!item()?.archived_at) {
+          <button type="button" class="btn2 quiet" (click)="archive()">Archive</button>
+          <button type="button" class="btn2" [disabled]="!item()" (click)="startEdit()">
+            Edit
+          </button>
+        } @else if (pendingDelete()) {
+          <div class="confirm-delete">
+            <span class="t-small danger-text">Type DELETE to confirm:</span>
+            <input
+              appDeleteConfirm
+              class="in delete-input"
+              [value]="deleteConfirmationText()"
+              (input)="deleteConfirmationText.set(value($event))"
+            />
+            <button
+              type="button"
+              class="btn-danger"
+              [disabled]="!canConfirmDelete()"
+              (click)="deletePermanently()"
+            >
+              Delete
+            </button>
+            <button type="button" class="btn2" (click)="cancelDelete()">Cancel</button>
+          </div>
+        } @else {
+          <button type="button" class="btn" (click)="restore()">Restore</button>
+          <button type="button" class="btn-danger" (click)="requestDelete()">Delete</button>
+        }
       </div>
-    }
+    </header>
 
-    @if (series().length === 0) {
-      <div class="card">
-        <p class="t-body">No expenses yet.</p>
-        <p class="t-small">
-          Assign an expense with a unit rate to this item to start its price history.
-        </p>
-      </div>
-    }
-
-    @for (s of series(); track s.currency_code) {
-      <section class="series">
-        <div class="series-head">
-          <h2 class="t-heading">Price Paid Over Time &middot; {{ s.currency_code }}</h2>
-          <span class="t-micro">{{ countLabel(s) }}</span>
-        </div>
-
-        <div class="tiles">
-          <div class="tile">
-            <span class="t-micro">Last Price Paid</span>
-            <span class="tile-figure t-mono">{{ money(s.last_price, s) }}</span>
-            <span class="t-small muted">{{ s.last_paid_on }}</span>
-          </div>
-          <div class="tile">
-            <span class="t-micro">Lowest</span>
-            <span class="tile-figure t-mono">{{ money(s.lowest_price, s) }}</span>
-          </div>
-          <div class="tile">
-            <span class="t-micro">Highest</span>
-            <span class="tile-figure t-mono">{{ money(s.highest_price, s) }}</span>
-          </div>
-          <div class="tile">
-            <span class="t-micro">Change</span>
-            <span class="tile-figure t-mono" [class.over]="hasIncreased(s)">{{
-              changeLabel(s)
-            }}</span>
-            <span class="t-small muted">{{ changeSince(s) }}</span>
-          </div>
-        </div>
-
-        <div class="table">
-          <div class="row head-row">
-            <span class="t-micro">Date</span>
-            <span class="t-micro">Vendor</span>
-            <span class="t-micro">Project</span>
-            <span class="t-micro right">Quantity</span>
-            <span class="t-micro right">Unit Rate {{ s.currency_code }}</span>
-          </div>
-
-          @for (point of pageNewestFirst(s); track point.expense_id) {
-            <div class="row">
-              <span class="t-mono muted">{{ point.spent_on }}</span>
-              @if (point.vendor_id) {
-                <a class="t-small link" [routerLink]="['/vendors', point.vendor_id]">{{
-                  point.vendor_name
-                }}</a>
-              } @else {
-                <span class="t-small">{{ point.vendor_name ?? notSet }}</span>
-              }
-              <a class="t-small muted link" [routerLink]="['/projects', point.project_id]">{{
-                point.project_name
-              }}</a>
-              <span class="right t-mono muted">{{ quantityLabel(point) }}</span>
-              <span class="right t-mono figure">{{ money(point.unit_rate, s) }}</span>
-            </div>
-          }
-        </div>
-
-        <app-pagination
-          [total]="s.points.length"
-          [page]="pageOn(s)"
-          noun="prices"
-          (pageChange)="goTo(s, $event)"
-        />
-      </section>
-    }
-
-    @if (series().length > 1) {
-      <p class="t-small muted">
-        Each currency is listed separately. Prices in different currencies are never compared.
+    @if (item()?.archived_at) {
+      <p class="banner warn">
+        This item is archived. Its expenses keep their price history. It is no longer offered on the
+        expense form.
       </p>
     }
+
+    <section class="card stats-stack" aria-label="Summary">
+      @for (s of series(); track s.currency_code) {
+        <div class="stats-row">
+          <div class="stat-cell">
+            <span class="lbl">{{ lastRateLabel(s) }}</span>
+            <span class="stat-figure num">{{ money(s.last_price, s) }}</span>
+          </div>
+          <div class="stat-cell">
+            <span class="lbl">Lowest</span>
+            <span class="stat-figure num">{{ money(s.lowest_price, s) }}</span>
+          </div>
+          <div class="stat-cell">
+            <span class="lbl">Highest</span>
+            <span class="stat-figure num">{{ money(s.highest_price, s) }}</span>
+          </div>
+          @if (s.change_percent !== null) {
+            <div class="stat-cell" [class.danger]="hasIncreased(s)">
+              <span class="lbl">Change</span>
+              <span class="stat-figure num">{{ changeLabel(s) }}</span>
+              <span class="sub">{{ changeSince(s) }}</span>
+            </div>
+          }
+          <div class="stat-cell">
+            <span class="lbl">Purchases</span>
+            <span class="stat-figure num">{{ s.count }}</span>
+          </div>
+        </div>
+      } @empty {
+        <div class="stats-row">
+          <div class="stat-cell">
+            <span class="lbl">Purchases</span>
+            <span class="stat-figure num">{{ item()?.purchase_count ?? 0 }}</span>
+          </div>
+        </div>
+      }
+    </section>
+
+    <div class="split">
+      <div class="main-col stack">
+        @if (series().length === 0) {
+          <div class="card chart-card">
+            <h2 class="h2">Price History</h2>
+            <p class="t-small">
+              No prices yet. Assign an expense with a unit rate to this item to start its price
+              history.
+            </p>
+          </div>
+        }
+
+        @for (s of series(); track s.currency_code) {
+          <section class="card chart-card">
+            <h2 class="h2">{{ priceTitle(s) }}</h2>
+            <div class="chart" role="img" [attr.aria-label]="chartLabel(s)">
+              @if (chartOf(s).line) {
+                <svg
+                  class="trend-layer"
+                  aria-hidden="true"
+                  preserveAspectRatio="none"
+                  [attr.viewBox]="'0 0 ' + chartWidth + ' ' + chartHeight"
+                >
+                  <polyline class="trend" [attr.points]="chartOf(s).line" />
+                </svg>
+              }
+              @for (dot of chartOf(s).dots; track dot.key) {
+                <span
+                  class="dot-mark"
+                  [style.left.%]="left(dot.x)"
+                  [style.top.%]="top(dot.y)"
+                  [title]="money(dot.rate, s) + ' on ' + day(dot.spentOn)"
+                ></span>
+              }
+              @if (chartOf(s).dots.at(-1); as last) {
+                <span
+                  class="dot-label num"
+                  [class.end]="last.x > chartWidth - 60"
+                  [style.left.%]="left(last.x)"
+                  [style.top.%]="top(last.y)"
+                  >{{ money(last.rate, s) }}</span
+                >
+              }
+            </div>
+            <span class="sub">
+              Each expense with this item and a unit rate adds a point. Prices are shown per project
+              currency.
+            </span>
+          </section>
+        }
+
+        @if (series().length > 1) {
+          <p class="t-small muted">
+            Each currency is charted separately. Prices in different currencies are never compared.
+          </p>
+        }
+
+        <section class="card table-card">
+          <h2 class="h2 card-title">Purchases</h2>
+          @if (expenses(); as rows) {
+            @if (rows.length === 0) {
+              <p class="t-small card-note">
+                No expenses yet. Select this item on an expense to see it here.
+              </p>
+            } @else {
+              <table class="t records">
+                <thead>
+                  <tr>
+                    <th scope="col" class="w-expense">Expense</th>
+                    <th scope="col" class="w-project">Project</th>
+                    <th scope="col" class="r">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of pagedExpenses(); track row.id) {
+                    <tr>
+                      <td class="cell-main">
+                        <a
+                          class="row-link"
+                          [routerLink]="['/projects', row.project_id, 'expenses']"
+                          [queryParams]="{ expense: row.id }"
+                          >{{ purchaseLine(row) }}</a
+                        >
+                        <span class="sub">{{ purchaseDetail(row) }}</span>
+                      </td>
+                      <td class="cell-extra" data-label="Project">
+                        <a [routerLink]="['/projects', row.project_id]">{{ row.project_name }}</a>
+                      </td>
+                      <td class="cell-figure r num strong">{{ expenseMoney(row) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              @if (rows.length > pageSize) {
+                <div class="card-note pager">
+                  <app-pagination
+                    [total]="rows.length"
+                    [page]="expensePage()"
+                    noun="purchases"
+                    (pageChange)="expensePage.set($event)"
+                  />
+                </div>
+              }
+            }
+          } @else {
+            <p class="banner warn card-note">Could not load the purchases.</p>
+          }
+        </section>
+      </div>
+
+      <aside class="side-col card notes-card">
+        <h2 class="h2">Notes</h2>
+        <p class="notes">{{ item()?.notes || 'No notes.' }}</p>
+        <button type="button" class="link history-link" (click)="historyOpen.set(true)">
+          <app-icon name="history" [size]="14" />
+          Change History
+        </button>
+      </aside>
+    </div>
+
+    <app-drawer
+      [open]="historyOpen()"
+      title="Change History"
+      [subtitle]="name()"
+      (closeRequested)="historyOpen.set(false)"
+    >
+      @if (historyOpen()) {
+        <app-change-history [target]="historyTarget()" />
+      }
+    </app-drawer>
   } @else {
-    <div class="card">
+    <div class="card empty">
       <p class="t-body">Item not found.</p>
-      <p class="t-small"><a class="link" routerLink="/items">&#8592; Items</a></p>
+      <p class="t-small"><a routerLink="/items">Back to Items</a></p>
     </div>
   }
 </div>

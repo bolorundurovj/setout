@@ -1,15 +1,22 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { ToastService } from '../toast.service';
-import { ButtonComponent } from '../ui/button.component';
 import { PersonService } from './person.service';
 
 @Component({
   selector: 'app-person-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ButtonComponent],
+  imports: [RouterLink],
   templateUrl: './person-form.component.html',
   styleUrl: './person-form.component.scss',
 })
@@ -26,6 +33,13 @@ export class PersonFormComponent {
   readonly role = signal('');
   readonly phone = signal('');
   readonly notes = signal('');
+  readonly nameTouched = signal(false);
+  readonly submitted = signal(false);
+  readonly nameError = computed(() =>
+    (this.nameTouched() || this.submitted()) && this.name().trim().length === 0
+      ? 'Enter a name.'
+      : '',
+  );
 
   constructor() {
     effect(() => {
@@ -63,12 +77,6 @@ export class PersonFormComponent {
     return this.isEdit() ? 'Edit Person' : 'New Person';
   }
 
-  subtitle(): string {
-    return this.isEdit()
-      ? 'Changes apply to every project this person appears in.'
-      : 'Only the name is required. Other details can be added later.';
-  }
-
   inputValue(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
@@ -82,6 +90,7 @@ export class PersonFormComponent {
   }
 
   async save(): Promise<void> {
+    this.submitted.set(true);
     if (!this.isValid()) {
       return;
     }

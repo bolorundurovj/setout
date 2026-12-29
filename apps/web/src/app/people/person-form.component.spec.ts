@@ -130,8 +130,18 @@ describe('PersonFormComponent', () => {
     component.name.set('   ');
 
     expect(component.isValid()).toBe(false);
+    expect(component.nameError()).toBe('');
     await component.save();
     expect(added.length).toBe(0);
+    expect(component.nameError()).toBe('Enter a name.');
+  });
+
+  it('shows the name error once the field is left empty', async () => {
+    const component = await render();
+    component.nameTouched.set(true);
+    expect(component.nameError()).toBe('Enter a name.');
+    component.name.set('Chinedu');
+    expect(component.nameError()).toBe('');
   });
 
   it('shows the error and does not navigate when the save fails', async () => {

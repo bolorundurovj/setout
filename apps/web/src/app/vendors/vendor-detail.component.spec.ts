@@ -2,11 +2,40 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import type { DeliveryRead, VendorExpenseSummary, VendorRead } from '@setout/api-client';
+import { ChangeService } from '../changes/change.service';
 import { DeliveryService } from '../deliveries/delivery.service';
 import { ToastService } from '../toast.service';
 import type { RequestStatus } from '../ui/request-status';
 import { VendorDetailComponent } from './vendor-detail.component';
+import type { RecordExpense } from './record-expenses';
 import { VendorService } from './vendor.service';
+
+function expense(overrides: Partial<RecordExpense> = {}): RecordExpense {
+  return {
+    id: 'e1',
+    project_id: 'p1',
+    project_name: 'First project',
+    currency_code: 'NGN',
+    currency_exponent: 2,
+    description: '12 bags of cement plus delivery',
+    amount: 114_000_00,
+    quantity: null,
+    unit_rate: null,
+    spent_on: '2026-11-12',
+    item_id: null,
+    vendor_id: 'v1',
+    paid_by_id: null,
+    category_id: null,
+    agreement_id: null,
+    cost_type: null,
+    notes: null,
+    attachment_count: 0,
+    created_at: '2026-11-12T00:00:00Z',
+    updated_at: '2026-11-12T00:00:00Z',
+    archived_at: null,
+    ...overrides,
+  };
+}
 
 function vendor(overrides: Partial<VendorRead> = {}): VendorRead {
   return {
@@ -63,7 +92,15 @@ function outstandingDelivery(overrides: Partial<DeliveryRead> = {}): DeliveryRea
   };
 }
 
+const changeServiceStub = {
+  forTarget: () => ({ rows: [], total: 0, loading: false }),
+  status: () => 'ready',
+  load: async () => undefined,
+  loadMore: async () => undefined,
+};
+
 describe('VendorDetailComponent', () => {
+  let toastActions: { label: string; run: () => void }[];
   let edits: unknown[];
   let archived: string[];
   let restored: string[];
@@ -79,8 +116,13 @@ describe('VendorDetailComponent', () => {
   async function render(
     current: VendorRead | null = vendor(),
     outstanding: DeliveryRead[] = [],
-    loads: { agreements?: unknown[] | null; deliveries?: RequestStatus } = {},
+    loads: {
+      agreements?: unknown[] | null;
+      deliveries?: RequestStatus;
+      expenses?: RecordExpense[] | null;
+    } = {},
   ) {
+    toastActions = [];
     edits = [];
     archived = [];
     restored = [];
@@ -97,6 +139,10 @@ describe('VendorDetailComponent', () => {
       get: async () => current,
       expenseSummary: async () => (current ? summary : null),
       agreements: async () => (loads.agreements === undefined ? [] : loads.agreements),
+      activity: async () => ({
+        expenses: loads.expenses === undefined ? [expense()] : loads.expenses,
+        projectNames: new Map([['p1', 'First project']]),
+      }),
       edit: async (_id: string, body: unknown) => void edits.push(body),
       archive: async (id: string) => void archived.push(id),
       restore: async (id: string) => void restored.push(id),
@@ -126,8 +172,20 @@ describe('VendorDetailComponent', () => {
         },
         {
           provide: ToastService,
-          useValue: { show: (message: string, type = 'success') => toasts.push({ message, type }) },
+          useValue: {
+            show: (
+              message: string,
+              type = 'success',
+              options: { action?: { label: string; run: () => void } } = {},
+            ) => {
+              toasts.push({ message, type });
+              if (options.action) {
+                toastActions.push(options.action);
+              }
+            },
+          },
         },
+        { provide: ChangeService, useValue: changeServiceStub },
       ],
     });
     const router = TestBed.inject(Router);
@@ -156,9 +214,11 @@ describe('VendorDetailComponent', () => {
     expect(component.outstandingDeliveries().map((row) => row.description)).toEqual([
       '17 bags of cement',
     ]);
-    expect(component.deliveryDates(outstandingDelivery())).toContain('expected');
-    expect(component.deliveryDates(outstandingDelivery())).toContain('2026');
-    expect(component.deliveryDates(outstandingDelivery())).toContain('25');
+    expect(component.deliveryLine(outstandingDelivery())).toContain('Delivery due 25 Oct');
+    expect(component.deliveryLine(outstandingDelivery())).toContain('· First project');
+    expect(component.deliveryLine(outstandingDelivery({ expected: null }))).toContain(
+      'no delivery date',
+    );
   });
 
   it('reloads the outstanding deliveries after marking one received', async () => {
@@ -181,47 +241,26 @@ describe('VendorDetailComponent', () => {
     expect(navigations[0][0]).toEqual(['/vendors', 'v1', 'edit']);
   });
 
-  it('totals the spent amount per currency', async () => {
-    const component = await render();
-    const totals = component.totalsByCurrency({
-      vendor_id: 'v1',
-      name: 'A Vendor',
-      projects: [
-        {
-          project_id: 'p1',
-          project_name: 'First project',
-          currency_code: 'NGN',
-          currency_exponent: 2,
-          expense_count: 2,
-          spent_amount: 800_000_00,
-        },
-        {
-          project_id: 'p2',
-          project_name: 'Second project',
-          currency_code: 'NGN',
-          currency_exponent: 2,
-          expense_count: 1,
-          spent_amount: 200_000_00,
-        },
-        {
-          project_id: 'p3',
-          project_name: 'Third project',
-          currency_code: 'USD',
-          currency_exponent: 2,
-          expense_count: 1,
-          spent_amount: 400_00,
-        },
-      ],
-    });
+  it('lists each expense with its date, project and amount', async () => {
+    await render();
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('12 bags of cement plus delivery · 12 Nov');
+    expect(text).toContain('First project');
+    expect(text).toContain('114,000');
+  });
 
-    expect(totals.length).toBe(2);
-    expect(totals[0]).toEqual({
-      currency_code: 'NGN',
-      currency_exponent: 2,
-      expense_count: 3,
-      spent_amount: 1_000_000_00,
-    });
-    expect(component.formatTotal(totals[0])).toContain('1,000,000');
+  it('says when expenses on archived projects are not listed', async () => {
+    const component = await render(vendor(), [], { expenses: [] });
+    expect(component.hasUnlistedExpenses()).toBe(true);
+  });
+
+  it('shows an error when the expenses fail to load', async () => {
+    await render(vendor(), [], { expenses: null });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Could not load the expenses.',
+    );
   });
 
   it('archives and restores', async () => {
@@ -231,6 +270,24 @@ describe('VendorDetailComponent', () => {
 
     expect(archived).toEqual(['v1']);
     expect(restored).toEqual(['v1']);
+  });
+
+  it('offers Undo after archiving', async () => {
+    const component = await render();
+    await component.archive();
+    expect(toastActions[0]?.label).toBe('Undo');
+    toastActions[0]?.run();
+    await Promise.resolve();
+    expect(restored).toEqual(['v1']);
+  });
+
+  it('shows the spend per project and the deliveries due as stats', async () => {
+    await render(vendor(), [outstandingDelivery()]);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Spent, First project');
+    expect(text).toContain('Deliveries Due');
+    expect(text).toContain('Mark Received');
   });
 
   it('permanently deletes an archived vendor and redirects', async () => {
@@ -274,22 +331,21 @@ describe('VendorDetailComponent', () => {
     expect(TestBed.inject(Title).getTitle()).toBe('Vendor · Setout');
   });
 
-  it('shows an error instead of No agreements when the agreements fail to load', async () => {
+  it('shows an error when the agreements fail to load', async () => {
     const component = await render(vendor(), [], { agreements: null });
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent;
     expect(component.agreementsStatus()).toBe('error');
     expect(text).toContain('Could not load the agreements.');
-    expect(text).not.toContain('No agreements with this vendor.');
   });
 
-  it('shows No agreements once the agreements load empty', async () => {
-    await render();
+  it('shows None for agreements and hides the card once they load empty', async () => {
+    const component = await render();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
-      'No agreements with this vendor.',
-    );
+    expect(component.agreementsLabel()).toBe('None');
+    const headings = [...(fixture.nativeElement as HTMLElement).querySelectorAll('h2')];
+    expect(headings.map((h) => h.textContent?.trim())).not.toContain('Agreements');
   });
 
   it('shows an error when the outstanding deliveries fail to load', async () => {

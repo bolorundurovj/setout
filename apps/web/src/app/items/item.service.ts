@@ -11,6 +11,7 @@ import {
   archiveItem,
   createItem,
   deleteItem,
+  getItem,
   getItemLastPrice,
   getItemPrices,
   listItems,
@@ -21,6 +22,7 @@ import { CountsService } from '../counts.service';
 import { ChoiceStore } from '../ui/choice-store';
 import { LoadTracker } from '../ui/request-status';
 import { PAGE_SIZE, PICKER_PAGE_SIZE, offsetOf } from '../ui/paging';
+import { type RecordExpense, activeProjects, recordExpenses } from '../vendors/record-expenses';
 
 @Injectable({
   providedIn: 'root',
@@ -154,6 +156,14 @@ export class ItemService {
     void this.counts.load();
   }
 
+  async get(itemId: string): Promise<ItemRead | null> {
+    try {
+      return await this.api.invoke(getItem, { item_id: itemId });
+    } catch {
+      return null;
+    }
+  }
+
   async prices(itemId: string): Promise<ItemPrices | null> {
     try {
       let first: ItemPrices | null = null;
@@ -199,6 +209,15 @@ export class ItemService {
         item_id: itemId,
       });
       return response.last_price;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Every expense with this item across active projects, newest first; null when a request fails. */
+  async expenses(itemId: string): Promise<RecordExpense[] | null> {
+    try {
+      return await recordExpenses(this.api, await activeProjects(this.api), { item_id: itemId });
     } catch {
       return null;
     }

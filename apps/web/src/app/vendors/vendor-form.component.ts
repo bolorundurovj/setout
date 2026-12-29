@@ -1,15 +1,22 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { ToastService } from '../toast.service';
-import { ButtonComponent } from '../ui/button.component';
 import { VendorService } from './vendor.service';
 
 @Component({
   selector: 'app-vendor-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ButtonComponent],
+  imports: [RouterLink],
   templateUrl: './vendor-form.component.html',
   styleUrl: './vendor-form.component.scss',
 })
@@ -28,6 +35,13 @@ export class VendorFormComponent {
   readonly phone = signal('');
   readonly email = signal('');
   readonly notes = signal('');
+  readonly nameTouched = signal(false);
+  readonly submitted = signal(false);
+  readonly nameError = computed(() =>
+    (this.nameTouched() || this.submitted()) && this.name().trim().length === 0
+      ? 'Enter a name.'
+      : '',
+  );
 
   constructor() {
     effect(() => {
@@ -67,12 +81,6 @@ export class VendorFormComponent {
     return this.isEdit() ? 'Edit Vendor' : 'New Vendor';
   }
 
-  subtitle(): string {
-    return this.isEdit()
-      ? 'Changes apply to every project this vendor appears in.'
-      : 'Only the name is required. Other details can be added later.';
-  }
-
   inputValue(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
@@ -86,6 +94,7 @@ export class VendorFormComponent {
   }
 
   async save(): Promise<void> {
+    this.submitted.set(true);
     if (!this.isValid()) {
       return;
     }

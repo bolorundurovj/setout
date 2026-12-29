@@ -1,79 +1,95 @@
-<app-topbar title="People" [subtitle]="peopleCountLabel()">
-  <app-button (pressed)="newPerson()">New Person</app-button>
+<app-topbar title="People" eyebrow="People who spend money on your behalf">
+  <button type="button" class="btn" (click)="newPerson()">
+    <app-icon name="plus" />
+    New Person
+  </button>
 </app-topbar>
 
 <div class="page">
-  <p class="prose">People who pay for expenses on your behalf.</p>
-
-  <div class="controls">
-    <input
-      class="input-field search"
-      type="search"
-      placeholder="Search people"
-      aria-label="Search people"
-      [value]="search()"
-      (input)="onSearch($event)"
-    />
+  <div class="list-controls">
+    <label class="search-box">
+      <app-icon name="search" />
+      <input
+        type="search"
+        placeholder="Search people"
+        aria-label="Search people"
+        [value]="search()"
+        (input)="onSearch($event)"
+      />
+    </label>
+    <span class="spacer"></span>
     <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-      {{ archivedLabel() }}
+      Show Archived
     </app-toggle>
   </div>
 
   @if (personService.error()) {
-    <p class="t-small error">{{ personService.error() }}</p>
+    <p class="banner danger" role="alert">{{ personService.error() }}</p>
   }
 
   @if (personService.people().length === 0) {
     @if (personService.status() === 'ready') {
-      <div class="card">
+      <div class="card empty">
         <p class="t-body">{{ search() ? 'No people match the search.' : 'No people yet.' }}</p>
         <p class="t-small">Create a person, then select them under Paid By on an expense.</p>
       </div>
     } @else if (personService.status() !== 'error') {
-      <p class="t-small muted">Loading people…</p>
+      <p class="t-small muted" role="status">Loading people…</p>
     }
   } @else {
-    <div class="table">
-      <div class="row head">
-        <span class="t-micro">Person</span>
-        <span class="t-micro right">Spent</span>
-      </div>
-
-      @for (person of personService.people(); track person.id) {
-        <button
-          type="button"
-          class="row"
-          [class.archived]="person.archived_at"
-          (click)="open(person.id)"
-        >
-          <span class="name-cell">
-            <span class="person-name">{{ person.name }}</span>
-            <span class="t-micro">
-              {{ person.role ?? notSet }} &middot; {{ countLabel(person) }}
-              @if (person.archived_at) {
-                &middot; archived
-              }
-            </span>
-          </span>
-
-          <span class="totals">
-            @if (person.totals.length === 0) {
-              <span class="t-mono muted">{{ notSet }}</span>
-            } @else {
-              @for (total of person.totals; track total.currency_code) {
-                <span class="t-mono figure">{{ formatSpent(total) }}</span>
-              }
-            }
-          </span>
-        </button>
-      }
+    <div class="card table-card">
+      <table class="t records">
+        <thead>
+          <tr>
+            <th scope="col" class="w-40">Person</th>
+            <th scope="col" class="w-16">Phone</th>
+            <th scope="col" class="w-14 r">Expenses Paid</th>
+            <th scope="col" class="w-14 r">Paid</th>
+            <th scope="col" class="w-16 r">Advance Held</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (person of personService.people(); track person.id) {
+            <tr [class.archived]="person.archived_at">
+              <td class="cell-main">
+                <a class="record-link" [routerLink]="['/people', person.id]">{{ person.name }}</a>
+                @if (subtitle(person); as sub) {
+                  <span class="sub">{{ sub }}</span>
+                }
+              </td>
+              <td class="cell-extra num" data-label="Phone">{{ person.phone ?? notSet }}</td>
+              <td class="cell-extra r num" data-label="Expenses Paid">
+                {{ person.expense_count }}
+              </td>
+              <td class="cell-figure r num">
+                @if (person.totals.length === 0) {
+                  <span class="muted">{{ notSet }}</span>
+                } @else {
+                  @for (total of person.totals; track total.currency_code) {
+                    <span class="amount">{{ formatSpent(total) }}</span>
+                  }
+                }
+              </td>
+              <td class="cell-extra r num" data-label="Advance Held">
+                @for (held of heldBy(person.id); track held.currency_code) {
+                  <span class="amount">{{ money(held) }}</span>
+                } @empty {
+                  {{ notSet }}
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
     </div>
 
-    <app-pagination
-      [total]="personService.total()"
-      [page]="personService.page()"
-      noun="people"
-      (pageChange)="goTo($event)"
-    />
+    @if (personService.total() > pageSize) {
+      <app-pagination
+        [total]="personService.total()"
+        [page]="personService.page()"
+        noun="people"
+        (pageChange)="goTo($event)"
+      />
+    }
   }
 </div>

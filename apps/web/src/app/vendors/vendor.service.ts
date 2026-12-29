@@ -12,6 +12,8 @@ import {
   getVendor,
   getVendorAgreements,
   getVendorExpenseSummary,
+  listAgreements,
+  listAllDeliveries,
   listVendors,
   restoreVendor,
   updateVendor,
@@ -21,6 +23,17 @@ import { ChoiceStore } from '../ui/choice-store';
 import { LoadTracker } from '../ui/request-status';
 import { PAGE_SIZE, PICKER_PAGE_SIZE, offsetOf } from '../ui/paging';
 import { detailOf } from '../api-error';
+import { type RecordExpense, activeProjects, allPages, recordExpenses } from './record-expenses';
+
+export interface VendorActivity {
+  expenses: RecordExpense[] | null;
+  projectNames: Map<string, string>;
+}
+
+export interface VendorCommitments {
+  agreements: number;
+  deliveries: number;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -189,6 +202,64 @@ export class VendorService {
         }
       }
       return rows;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Every expense with this vendor across active projects, newest first, and those projects' names. */
+  async activity(vendorId: string): Promise<VendorActivity> {
+    try {
+      const projects = await activeProjects(this.api);
+      const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+      const expenses = await recordExpenses(this.api, projects, { vendor_id: vendorId }).catch(
+        () => null,
+      );
+      return { expenses, projectNames };
+    } catch {
+      return { expenses: null, projectNames: new Map() };
+    }
+  }
+
+  /** Agreement and outstanding delivery counts per vendor across active projects; null when a request fails. */
+  async commitmentCounts(): Promise<Map<string, VendorCommitments> | null> {
+    try {
+      const projects = await activeProjects(this.api);
+      const [agreements, deliveries] = await Promise.all([
+        Promise.all(
+          projects.map((project) =>
+            allPages((offset) =>
+              this.api.invoke(listAgreements, {
+                project_id: project.id,
+                limit: PICKER_PAGE_SIZE,
+                offset,
+              }),
+            ),
+          ),
+        ),
+        allPages((offset) =>
+          this.api.invoke(listAllDeliveries, {
+            outstanding_only: true,
+            limit: PICKER_PAGE_SIZE,
+            offset,
+          }),
+        ),
+      ]);
+      const counts = new Map<string, VendorCommitments>();
+      const entry = (vendorId: string) => {
+        const existing = counts.get(vendorId) ?? { agreements: 0, deliveries: 0 };
+        counts.set(vendorId, existing);
+        return existing;
+      };
+      for (const agreement of agreements.flat()) {
+        entry(agreement.vendor_id).agreements += 1;
+      }
+      for (const delivery of deliveries) {
+        if (delivery.vendor_id) {
+          entry(delivery.vendor_id).deliveries += 1;
+        }
+      }
+      return counts;
     } catch {
       return null;
     }

@@ -1,83 +1,87 @@
-<app-topbar title="Vendors" [subtitle]="countLabel()">
-  <app-button (pressed)="newVendor()">New Vendor</app-button>
+<app-topbar title="Vendors" eyebrow="Shared across projects; amounts are per project">
+  <button type="button" class="btn" (click)="newVendor()">
+    <app-icon name="plus" />
+    New Vendor
+  </button>
 </app-topbar>
 
 <div class="page">
-  <div class="controls">
-    <input
-      class="input-field search"
-      type="search"
-      placeholder="Search vendors"
-      aria-label="Search vendors"
-      [value]="search()"
-      (input)="onSearch($event)"
-    />
+  <div class="list-controls">
+    <label class="search-box">
+      <app-icon name="search" />
+      <input
+        type="search"
+        placeholder="Search vendors"
+        aria-label="Search vendors"
+        [value]="search()"
+        (input)="onSearch($event)"
+      />
+    </label>
+    <span class="spacer"></span>
     <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-      {{ archivedLabel() }}
+      Show Archived
     </app-toggle>
   </div>
 
   @if (vendorService.error()) {
-    <p class="t-small error">{{ vendorService.error() }}</p>
+    <p class="banner danger" role="alert">{{ vendorService.error() }}</p>
   }
 
   @if (vendorService.vendors().length === 0) {
     @if (vendorService.status() === 'ready') {
-      <div class="card">
+      <div class="card empty">
         <p class="t-body">{{ search() ? 'No vendors match the search.' : 'No vendors yet.' }}</p>
         <p class="t-small">Vendors can also be added from the expense form with only a name.</p>
       </div>
     } @else if (vendorService.status() !== 'error') {
-      <p class="t-small muted">Loading vendors…</p>
+      <p class="t-small muted" role="status">Loading vendors…</p>
     }
   } @else {
-    <div class="table">
-      <div class="row head">
-        <span class="t-micro">Vendor</span>
-        <span class="t-micro">Contact</span>
-        <span class="t-micro right">Spent</span>
-      </div>
-
-      @for (vendor of vendorService.vendors(); track vendor.id) {
-        <button
-          type="button"
-          class="row"
-          [class.archived]="vendor.archived_at"
-          (click)="open(vendor.id)"
-        >
-          <span class="name-cell">
-            <span class="vendor-name">{{ vendor.name }}</span>
-            <span class="t-micro">
-              {{ vendor.trade ?? notSet }}
-              @if (vendor.archived_at) {
-                &middot; archived
-              }
-            </span>
-          </span>
-
-          <span class="contact-cell">
-            <span class="t-small">{{ contactLabel(vendor) }}</span>
-            <span class="t-micro">{{ phoneLabel(vendor) }}</span>
-          </span>
-
-          <span class="totals">
-            @if (vendor.totals.length === 0) {
-              <span class="t-mono muted">{{ notSet }}</span>
-            } @else {
-              @for (total of vendor.totals; track total.currency_code) {
-                <span class="t-mono figure">{{ formatSpent(total) }}</span>
-              }
-            }
-          </span>
-        </button>
-      }
+    <div class="card table-card">
+      <table class="t records">
+        <thead>
+          <tr>
+            <th scope="col" class="w-34">Vendor</th>
+            <th scope="col" class="w-18">Contact</th>
+            <th scope="col" class="w-18">Phone</th>
+            <th scope="col" class="w-12 r">Expenses</th>
+            <th scope="col" class="w-18 r">Spent</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (vendor of vendorService.vendors(); track vendor.id) {
+            <tr [class.archived]="vendor.archived_at">
+              <td class="cell-main">
+                <a class="record-link" [routerLink]="['/vendors', vendor.id]">{{ vendor.name }}</a>
+                @if (subtitle(vendor); as sub) {
+                  <span class="sub">{{ sub }}</span>
+                }
+              </td>
+              <td class="cell-extra num" data-label="Contact">{{ contactLabel(vendor) }}</td>
+              <td class="cell-extra num" data-label="Phone">{{ phoneLabel(vendor) }}</td>
+              <td class="cell-extra r num" data-label="Expenses">{{ vendor.expense_count }}</td>
+              <td class="cell-figure r num">
+                @if (vendor.totals.length === 0) {
+                  <span class="muted">{{ notSet }}</span>
+                } @else {
+                  @for (total of vendor.totals; track total.currency_code) {
+                    <span class="amount">{{ formatSpent(total) }}</span>
+                  }
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
     </div>
 
-    <app-pagination
-      [total]="vendorService.total()"
-      [page]="vendorService.page()"
-      noun="vendors"
-      (pageChange)="goTo($event)"
-    />
+    @if (vendorService.total() > pageSize) {
+      <app-pagination
+        [total]="vendorService.total()"
+        [page]="vendorService.page()"
+        noun="vendors"
+        (pageChange)="goTo($event)"
+      />
+    }
   }
 </div>

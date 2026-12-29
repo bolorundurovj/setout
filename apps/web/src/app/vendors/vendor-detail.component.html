@@ -1,200 +1,276 @@
 <div class="page">
-  <a class="link t-mono back" routerLink="/vendors">&#8592; Vendors</a>
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a routerLink="/vendors">Vendors</a>
+    <span class="sep" aria-hidden="true">/</span>
+    <span aria-current="page">{{ vendor()?.name ?? 'Vendor' }}</span>
+  </nav>
 
   @if (loading()) {
-    <div class="card"><p class="t-body">Loading vendor…</p></div>
+    <p class="t-small muted" role="status">Loading vendor…</p>
   } @else if (vendor(); as v) {
-    @if (v.archived_at) {
-      <p class="banner warn t-small">
-        This vendor is archived. Their expenses are still included in totals. They are no longer
-        listed when selecting a vendor on the expense form.
-      </p>
-    } @else if (isIncomplete(v)) {
-      <p class="banner warn t-small">
-        This vendor has only a name. Add the trade and a phone number.
-      </p>
-    }
-
-    <div class="head">
-      <div class="identity">
+    <header class="record-head">
+      <div class="titles">
         <h1 class="t-display">{{ v.name }}</h1>
-        <p class="t-small">{{ v.trade ?? notSet }}</p>
+        <span class="sub">
+          {{ v.trade ?? notSet }}
+          @if (v.archived_at) {
+            &middot; Archived
+          }
+        </span>
       </div>
-      <div class="head-actions">
+      <div class="actions">
         @if (!v.archived_at) {
-          <app-button variant="secondary" (pressed)="edit()">Edit Vendor</app-button>
-          <app-archive-confirm text="Archive" (confirmed)="archive()" />
+          <button type="button" class="btn2 quiet" (click)="archive()">Archive</button>
+          <button type="button" class="btn2" (click)="edit()">Edit</button>
         } @else if (pendingDelete()) {
           <div class="confirm-delete">
             <span class="t-small danger-text">Type DELETE to confirm:</span>
             <input
               appDeleteConfirm
-              class="input-field delete-input"
+              class="in delete-input"
               [value]="deleteConfirmationText()"
               (input)="deleteConfirmationText.set(value($event))"
             />
-            <app-button
-              variant="danger"
+            <button
+              type="button"
+              class="btn-danger"
               [disabled]="!canConfirmDelete()"
-              (pressed)="deletePermanently()"
+              (click)="deletePermanently()"
             >
               Delete
-            </app-button>
-            <app-button variant="secondary" (pressed)="cancelDelete()">Cancel</app-button>
+            </button>
+            <button type="button" class="btn2" (click)="cancelDelete()">Cancel</button>
           </div>
         } @else {
-          <app-button (pressed)="restore()">Restore</app-button>
-          <app-button variant="danger" (pressed)="requestDelete()">Delete</app-button>
+          <button type="button" class="btn" (click)="restore()">Restore</button>
+          <button type="button" class="btn-danger" (click)="requestDelete()">Delete</button>
         }
       </div>
-    </div>
+    </header>
 
-    <div class="facts">
-      <div class="fact">
-        <span class="t-micro">Contact</span>
-        <span class="t-body">{{ v.contact_name ?? notSet }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Phone</span>
-        <span class="t-body t-mono">{{ v.phone ?? notSet }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Email</span>
-        <span class="t-body t-mono">{{ v.email ?? notSet }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Expenses</span>
-        <span class="t-body t-mono">{{ v.expense_count }}</span>
-      </div>
-    </div>
-
-    @if (deliveryStatus() === 'error') {
-      <p class="banner warn t-small">Could not load the outstanding deliveries.</p>
+    @if (v.archived_at) {
+      <p class="banner warn">
+        This vendor is archived. Their expenses are still included in totals. They are no longer
+        listed when selecting a vendor on the expense form.
+      </p>
+    } @else if (isIncomplete(v)) {
+      <p class="banner warn">This vendor has only a name. Add the trade and a phone number.</p>
     }
 
-    @if (outstandingDeliveries().length > 0) {
-      <section class="block">
-        <h2 class="t-heading">Outstanding Deliveries</h2>
-        @for (total of outstandingTotals(); track total) {
-          <span class="t-mono">{{ total }}</span>
-        }
-        @for (delivery of outstandingDeliveries(); track delivery.id) {
-          <div class="outstanding">
-            <span class="outstanding-text">
-              <span class="outstanding-description">{{ delivery.description }}</span>
-              <span class="outstanding-dates">
-                {{ deliveryDates(delivery) }}
-                @if (delivery.is_overdue) {
-                  <span class="overdue-tag t-micro">Overdue</span>
-                }
-              </span>
-            </span>
-            <span class="outstanding-actions">
-              <span class="outstanding-amount t-mono">{{ deliveryAmount(delivery) }}</span>
-              <app-button (pressed)="markReceived(delivery)">Mark Received</app-button>
-            </span>
-          </div>
-        }
-        <app-pagination
-          [total]="deliveryTotal()"
-          [page]="deliveryPage()"
-          noun="deliveries"
-          (pageChange)="goToDeliveryPage($event)"
-        />
-      </section>
-    }
-
-    <section class="block">
-      <h2 class="t-heading">Spent With This Vendor</h2>
-
+    <section class="card stats" aria-label="Summary">
       @if (expenseSummary(); as s) {
-        @if (s.projects.length === 0) {
-          <div class="card"><p class="t-body">No expenses yet.</p></div>
-        } @else {
-          <div class="table">
-            <div class="row head-row">
-              <span class="t-micro">Project</span>
-              <span class="t-micro right">Expenses</span>
-              <span class="t-micro right">Spent</span>
-            </div>
-            @for (row of s.projects; track row.project_id) {
-              <div class="row">
-                <a class="t-small link" [routerLink]="['/projects', row.project_id]">{{
-                  row.project_name
-                }}</a>
-                <span class="right t-mono muted">{{ row.expense_count }}</span>
-                <span class="right t-mono figure">{{ formatSpent(row) }}</span>
-              </div>
-            }
-            @for (t of totalsByCurrency(s); track t.currency_code) {
-              <div class="row total">
-                <span class="total-label">Total {{ t.currency_code }}</span>
-                <span class="right t-mono muted">{{ t.expense_count }}</span>
-                <span class="right t-mono total-figure">{{ formatTotal(t) }}</span>
-              </div>
-            }
+        @for (row of s.projects; track row.project_id) {
+          <div class="stat-cell">
+            <span class="lbl">Spent, {{ row.project_name }}</span>
+            <span class="stat-figure num">{{ formatSpent(row) }}</span>
           </div>
-          <p class="t-small muted">
-            Projects are listed separately so that currencies are never combined.
-          </p>
         }
-      } @else {
-        <p class="banner warn t-small">Could not load the expenses.</p>
+      }
+      <div class="stat-cell">
+        <span class="lbl">Expenses</span>
+        <span class="stat-figure num">{{ v.expense_count }}</span>
+      </div>
+      @if (deliveryTotal() > 0) {
+        <div class="stat-cell info">
+          <span class="lbl">Deliveries Due</span>
+          <span class="stat-figure num">{{ deliveryTotal() }}</span>
+        </div>
       }
     </section>
 
-    <section class="block">
-      <h2 class="t-heading">Agreements</h2>
-      @if (agreementsStatus() === 'error') {
-        <p class="banner warn t-small">Could not load the agreements.</p>
-      } @else if (agreements().length === 0) {
-        <div class="card">
-          <p class="t-body">No agreements with this vendor.</p>
-          <p class="t-small">
-            Agreements are created on a project's Agreements tab. All agreements with this vendor
-            are listed here.
-          </p>
+    <div class="split">
+      <div class="main-col stack">
+        <section class="card table-card">
+          <h2 class="h2 card-title">Expenses</h2>
+          @if (expenses(); as rows) {
+            @if (rows.length === 0) {
+              <p class="t-small card-note">
+                @if (hasUnlistedExpenses()) {
+                  Their expenses are on archived projects, which are not listed here.
+                } @else {
+                  No expenses yet. Select this vendor on an expense to see it here.
+                }
+              </p>
+            } @else {
+              <table class="t records">
+                <thead>
+                  <tr>
+                    <th scope="col" class="w-expense">Expense</th>
+                    <th scope="col" class="w-project">Project</th>
+                    <th scope="col" class="r">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of pagedExpenses(); track row.id) {
+                    <tr>
+                      <td class="cell-main">
+                        <a
+                          class="row-link"
+                          [routerLink]="['/projects', row.project_id, 'expenses']"
+                          [queryParams]="{ expense: row.id }"
+                          >{{ row.description }} &middot; {{ day(row.spent_on) }}</a
+                        >
+                      </td>
+                      <td class="cell-extra" data-label="Project">
+                        <a [routerLink]="['/projects', row.project_id]">{{ row.project_name }}</a>
+                      </td>
+                      <td class="cell-figure r num strong">{{ expenseMoney(row) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              @if (rows.length > pageSize) {
+                <div class="card-note pager">
+                  <app-pagination
+                    [total]="rows.length"
+                    [page]="expensePage()"
+                    noun="expenses"
+                    (pageChange)="expensePage.set($event)"
+                  />
+                </div>
+              }
+              @if (hasUnlistedExpenses()) {
+                <p class="t-small muted card-note">
+                  Expenses on archived projects are counted in the totals but not listed.
+                </p>
+              }
+            }
+          } @else {
+            <p class="banner warn card-note">Could not load the expenses.</p>
+          }
+        </section>
+
+        @if (deliveryStatus() === 'error') {
+          <p class="banner warn">Could not load the outstanding deliveries.</p>
+        }
+
+        @if (outstandingDeliveries().length > 0) {
+          <section class="stack deliveries" aria-label="Outstanding Deliveries">
+            @for (delivery of outstandingDeliveries(); track delivery.id) {
+              <div class="card delivery">
+                <span class="delivery-text">
+                  <span class="delivery-description">{{ delivery.description }}</span>
+                  <span class="sub">
+                    {{ deliveryLine(delivery) }}
+                    @if (delivery.is_overdue) {
+                      <span class="tag danger">Overdue</span>
+                    }
+                  </span>
+                </span>
+                <button type="button" class="btn sm" (click)="markReceived(delivery)">
+                  <app-icon name="check" [size]="14" />
+                  Mark Received
+                </button>
+              </div>
+            }
+            @if (deliveryTotal() > deliveryPageSize) {
+              <app-pagination
+                [total]="deliveryTotal()"
+                [page]="deliveryPage()"
+                noun="deliveries"
+                (pageChange)="goToDeliveryPage($event)"
+              />
+            }
+          </section>
+        }
+
+        @if (agreementsStatus() === 'error') {
+          <p class="banner warn">Could not load the agreements.</p>
+        } @else if (agreements().length > 0) {
+          <section class="card table-card">
+            <h2 class="h2 card-title">Agreements</h2>
+            <table class="t records">
+              <thead>
+                <tr>
+                  <th scope="col">Agreement</th>
+                  <th scope="col" class="r">Agreed Amount</th>
+                  <th scope="col" class="r">Paid</th>
+                  <th scope="col" class="r">Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (a of agreements(); track a.id) {
+                  <tr>
+                    <td class="cell-main">
+                      <span class="strong">{{ a.description }}</span>
+                      <a class="sub" [routerLink]="['/projects', a.project_id, 'commitments']">{{
+                        a.project_name
+                      }}</a>
+                    </td>
+                    <td class="cell-extra r num" data-label="Agreed">
+                      {{ agreementMoney(a, a.agreed_amount) }}
+                    </td>
+                    <td class="cell-extra r num" data-label="Paid">
+                      {{ agreementMoney(a, a.paid_amount) }}
+                    </td>
+                    <td class="cell-figure r num strong" [class.balance-due]="a.balance_amount > 0">
+                      {{ agreementMoney(a, a.balance_amount) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+        }
+      </div>
+
+      <aside class="side-col card facts">
+        <h2 class="h2">Contact</h2>
+        <div class="fact">
+          <span class="lbl">Contact Person</span>
+          <span>{{ v.contact_name ?? notSet }}</span>
         </div>
-      } @else {
-        <div class="table">
-          <div class="row agreement head-row">
-            <span class="t-micro">Agreement</span>
-            <span class="t-micro right">Agreed Amount</span>
-            <span class="t-micro right">Paid</span>
-            <span class="t-micro right">Balance</span>
-          </div>
-          @for (a of agreements(); track a.id) {
-            <div class="row agreement">
-              <span class="main">
-                <span class="t-small">{{ a.description }}</span>
-                <a class="t-small project link" [routerLink]="['/projects', a.project_id]">{{
-                  a.project_name
-                }}</a>
-              </span>
-              <span class="right t-mono figure">{{ agreementMoney(a, a.agreed_amount) }}</span>
-              <span class="right t-mono muted">{{ agreementMoney(a, a.paid_amount) }}</span>
-              <span class="right t-mono figure" [class.balance-due]="a.balance_amount > 0">
-                {{ agreementMoney(a, a.balance_amount) }}
-              </span>
-            </div>
+        <div class="fact">
+          <span class="lbl">Phone</span>
+          @if (v.phone) {
+            <a class="num" [href]="'tel:' + telOf(v.phone)">{{ v.phone }}</a>
+          } @else {
+            <span>{{ notSet }}</span>
           }
         </div>
-        <p class="t-small muted">
-          Projects are listed separately so that currencies are never combined.
-        </p>
-      }
-    </section>
+        @if (v.email) {
+          <div class="fact">
+            <span class="lbl">Email</span>
+            <a [href]="'mailto:' + v.email">{{ v.email }}</a>
+          </div>
+        }
+        <div class="fact">
+          <span class="lbl">Trade</span>
+          <span>{{ v.trade ?? notSet }}</span>
+        </div>
+        <div class="fact">
+          <span class="lbl">Agreements</span>
+          <span>{{ agreementsLabel() }}</span>
+        </div>
+        @if (v.notes) {
+          <div class="fact">
+            <span class="lbl">Notes</span>
+            <span class="notes">{{ v.notes }}</span>
+          </div>
+        }
+        <div class="fact">
+          <button type="button" class="link history-link" (click)="historyOpen.set(true)">
+            <app-icon name="history" [size]="14" />
+            Change History
+          </button>
+        </div>
+      </aside>
+    </div>
 
-    @if (v.notes) {
-      <section class="block">
-        <h2 class="t-heading">Notes</h2>
-        <p class="t-body">{{ v.notes }}</p>
-      </section>
-    }
+    <app-drawer
+      [open]="historyOpen()"
+      title="Change History"
+      [subtitle]="v.name"
+      (closeRequested)="historyOpen.set(false)"
+    >
+      @if (historyOpen()) {
+        <app-change-history [target]="historyTarget()" />
+      }
+    </app-drawer>
   } @else {
-    <div class="card">
+    <div class="card empty">
       <p class="t-body">Vendor not found.</p>
-      <p class="t-small"><a class="link" routerLink="/vendors">Back to Vendors</a></p>
+      <p class="t-small"><a routerLink="/vendors">Back to Vendors</a></p>
     </div>
   }
 </div>

@@ -1,4 +1,3 @@
-import { ArchiveConfirmComponent } from '../ui/archive-confirm.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,31 +12,35 @@ import { Router, RouterLink } from '@angular/router';
 import type {
   DeliveryRead,
   VendorAgreement,
-  VendorCurrencyTotal,
   VendorExpenseSummary,
   VendorProjectExpenseSummary,
   VendorRead,
 } from '@setout/api-client';
 import { formatMoney } from '../budget/money';
-import { formatDay } from '../shared/dates';
+import { ChangeHistoryComponent } from '../changes/change-history.component';
+import type { ChangeTarget } from '../changes/change.service';
 import { DeliveryService } from '../deliveries/delivery.service';
 import { ToastService } from '../toast.service';
-import { ButtonComponent } from '../ui/button.component';
-import { PaginationComponent } from '../ui/pagination.component';
-import type { RequestStatus } from '../ui/request-status';
-import { VendorService } from './vendor.service';
 import { DeleteConfirmDirective, isDeleteConfirmed } from '../ui/delete-confirm.directive';
+import { IconComponent } from '../ui/icon.component';
+import { PaginationComponent } from '../ui/pagination.component';
+import { DrawerComponent } from '../ui/drawer.component';
+import { PAGE_SIZE, pageOf } from '../ui/paging';
+import type { RequestStatus } from '../ui/request-status';
+import { type RecordExpense, expenseMoney, shortDay } from './record-expenses';
+import { VendorService } from './vendor.service';
 
 @Component({
   selector: 'app-vendor-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    ArchiveConfirmComponent,
+    ChangeHistoryComponent,
     DeleteConfirmDirective,
-    RouterLink,
-    ButtonComponent,
+    DrawerComponent,
+    IconComponent,
     PaginationComponent,
+    RouterLink,
   ],
   templateUrl: './vendor-detail.component.html',
   styleUrl: './vendor-detail.component.scss',
@@ -57,22 +60,27 @@ export class VendorDetailComponent {
   readonly agreements = signal<VendorAgreement[]>([]);
   readonly agreementsStatus = signal<RequestStatus>('idle');
   readonly deliveryStatus = computed(() => this.deliveries.vendorStatus(this.id()));
-  readonly outstandingTotals = computed(() =>
-    (this.deliveries.forVendor(this.id()).currencyTotals ?? [])
-      .filter((total) => total.amount !== 0)
-      .map(
-        (total) =>
-          total.currency_code +
-          ' ' +
-          formatMoney(total.amount, total.currency_code, total.currency_exponent),
-      ),
-  );
   readonly outstandingDeliveries = computed(() => this.deliveries.forVendor(this.id()).rows);
   readonly deliveryTotal = computed(() => this.deliveries.forVendor(this.id()).total);
   readonly deliveryPage = signal(1);
+  readonly deliveryPageSize = PAGE_SIZE;
   readonly loading = signal(true);
   readonly pendingDelete = signal(false);
   readonly deleteConfirmationText = signal('');
+  readonly historyTarget = computed<ChangeTarget>(() => ({ entity: 'vendor', id: this.id() }));
+  readonly historyOpen = signal(false);
+  readonly expenses = signal<RecordExpense[] | null>([]);
+  readonly projectNames = signal(new Map<string, string>());
+  readonly expensePage = signal(1);
+  readonly pageSize = PAGE_SIZE;
+  readonly pagedExpenses = computed(() => pageOf(this.expenses() ?? [], this.expensePage()));
+  /** True when some expenses sit on archived projects, which cannot be listed. */
+  readonly hasUnlistedExpenses = computed(() => {
+    const listed = new Set((this.expenses() ?? []).map((row) => row.project_id));
+    return (this.expenseSummary()?.projects ?? []).some(
+      (row) => row.expense_count > 0 && !listed.has(row.project_id),
+    );
+  });
 
   readonly notSet = '—';
 
@@ -95,10 +103,11 @@ export class VendorDetailComponent {
 
   async load(): Promise<void> {
     const requestId = ++this.loadSeq;
-    const [vendor, expenseSummary, agreements] = await Promise.all([
+    const [vendor, expenseSummary, agreements, activity] = await Promise.all([
       this.vendorService.get(this.id()),
       this.vendorService.expenseSummary(this.id()),
       this.vendorService.agreements(this.id()),
+      this.vendorService.activity(this.id()),
     ]);
     if (requestId !== this.loadSeq) {
       return;
@@ -107,6 +116,8 @@ export class VendorDetailComponent {
     this.expenseSummary.set(expenseSummary);
     this.agreements.set(agreements ?? []);
     this.agreementsStatus.set(agreements ? 'ready' : 'error');
+    this.expenses.set(activity.expenses);
+    this.projectNames.set(activity.projectNames);
     this.loading.set(false);
   }
 
@@ -114,16 +125,20 @@ export class VendorDetailComponent {
     return formatMoney(minor, row.currency_code, row.currency_exponent);
   }
 
-  deliveryAmount(delivery: DeliveryRead): string {
-    return formatMoney(delivery.amount, delivery.currency_code, delivery.currency_exponent);
+  deliveryLine(delivery: DeliveryRead): string {
+    const when = delivery.expected
+      ? `Delivery due ${shortDay(delivery.expected)}`
+      : `Paid ${shortDay(delivery.spent_on)}, no delivery date`;
+    const project = this.projectNames().get(delivery.project_id);
+    return project ? `${when} · ${project}` : when;
   }
 
-  deliveryDates(delivery: DeliveryRead): string {
-    const paid = formatDay(delivery.spent_on);
-    if (!delivery.expected) {
-      return `Paid ${paid}`;
-    }
-    return `Paid ${paid} · expected ${formatDay(delivery.expected)}`;
+  expenseMoney(row: RecordExpense): string {
+    return expenseMoney(row);
+  }
+
+  day(value: string): string {
+    return shortDay(value);
   }
 
   async goToDeliveryPage(page: number): Promise<void> {
@@ -153,33 +168,36 @@ export class VendorDetailComponent {
     void this.router.navigate(['/vendors', this.id(), 'edit']);
   }
 
-  totalsByCurrency(summary: VendorExpenseSummary): VendorCurrencyTotal[] {
-    const rows = new Map<string, VendorCurrencyTotal>();
-    for (const project of summary.projects) {
-      const existing = rows.get(project.currency_code);
-      if (existing) {
-        existing.expense_count += project.expense_count;
-        existing.spent_amount += project.spent_amount;
-      } else {
-        rows.set(project.currency_code, {
-          currency_code: project.currency_code,
-          currency_exponent: project.currency_exponent,
-          expense_count: project.expense_count,
-          spent_amount: project.spent_amount,
-        });
-      }
+  agreementsLabel(): string {
+    if (this.agreementsStatus() !== 'ready') {
+      return this.notSet;
     }
-    return [...rows.values()];
+    const count = this.agreements().length;
+    if (count === 0) {
+      return 'None';
+    }
+    return count === 1 ? '1 agreement' : `${count} agreements`;
   }
 
-  formatTotal(total: VendorCurrencyTotal): string {
-    return formatMoney(total.spent_amount, total.currency_code, total.currency_exponent);
+  telOf(phone: string): string {
+    return phone.replace(/[^\d+]/g, '');
   }
 
   async archive(): Promise<void> {
-    await this.vendorService.archive(this.id());
+    const vendorId = this.id();
+    await this.vendorService.archive(vendorId);
     await this.load();
-    this.toast.show('Vendor archived. Their expenses are still included in totals.');
+    this.toast.show('Vendor archived. Their expenses are still included in totals.', 'success', {
+      action: { label: 'Undo', run: () => void this.undoArchive(vendorId) },
+    });
+  }
+
+  private async undoArchive(vendorId: string): Promise<void> {
+    await this.vendorService.restore(vendorId);
+    if (vendorId === this.id()) {
+      await this.load();
+    }
+    this.toast.show('Vendor restored.');
   }
 
   async restore(): Promise<void> {
