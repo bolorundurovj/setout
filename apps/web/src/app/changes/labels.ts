@@ -93,3 +93,50 @@ export function entityNoun(entity: string): string {
   const words = entity.replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+// Verbs for the project activity feed, read after the record noun: "Expense added".
+export const FEED_VERBS: Record<string, string> = {
+  create: 'added',
+  update: 'edited',
+  archive: 'archived',
+  restore: 'restored',
+  delete: 'deleted',
+  import: 'imported',
+};
+
+export interface ChangeKind {
+  key: string;
+  label: string;
+  entities: readonly string[] | null;
+}
+
+// Record types on the Activity tab. Anything not listed, such as attachments, counts as Project.
+export const CHANGE_KINDS: readonly ChangeKind[] = [
+  { key: 'all', label: 'All Changes', entities: null },
+  { key: 'expenses', label: 'Expenses', entities: ['expense'] },
+  { key: 'budget', label: 'Budget', entities: ['category', 'budget_item'] },
+  { key: 'commitments', label: 'Commitments', entities: ['agreement', 'advance', 'delivery'] },
+  { key: 'project', label: 'Project', entities: [] },
+];
+
+export function changeKind(entity: string): string {
+  const found = CHANGE_KINDS.find((kind) => kind.entities?.includes(entity));
+  return found ? found.key : 'project';
+}
+
+// The column that names each record type, matching the API's change log.
+export const NAME_FIELDS: Record<string, string> = {
+  agreement: 'description',
+  attachment: 'filename',
+  budget_item: 'description',
+  category: 'name',
+  delivery: 'description',
+  expense: 'description',
+  item: 'name',
+  land: 'name',
+  land_document: 'filename',
+  land_valuation: 'valued_on',
+  person: 'name',
+  project: 'name',
+  vendor: 'name',
+};

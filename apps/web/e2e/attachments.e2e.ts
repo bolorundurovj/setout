@@ -17,7 +17,6 @@ test('an attachment uploaded in the expense drawer is listed, archived and resto
   await expect(drawer.getByText('receipt.pdf', { exact: true })).toBeVisible();
 
   await drawer.getByRole('button', { name: 'Archive Attachment' }).click();
-  await drawer.getByRole('button', { name: 'Confirm archive' }).click();
   await expect(drawer.getByText('receipt.pdf was archived.')).toBeVisible();
   await drawer.getByRole('button', { name: 'Restore' }).click();
   await expect(drawer.getByText('receipt.pdf', { exact: true })).toBeVisible();
@@ -34,17 +33,19 @@ test('an attachment uploaded in the agreement edit form is listed there', async 
     description: 'Block work',
     agreed_amount: 300_000_00,
   });
-  await openProjectTab(page, project.id, 'Agreements and Advances');
+  await openProjectTab(page, project.id, 'Commitments');
 
   await page.getByRole('button', { name: `Edit the agreement with ${vendor['name']}` }).click();
-  const attachments = page.locator('app-attachments');
+  const attachments = page
+    .getByRole('dialog', { name: 'Edit Agreement' })
+    .locator('app-attachments');
   await attachments.locator('input[type="file"]').setInputFiles(RECEIPT);
   await expect(attachments.getByText('receipt.pdf', { exact: true })).toBeVisible();
 });
 
-test('an attachment uploaded on Project Settings is listed there', async ({ page, request }) => {
+test('an attachment uploaded on project Settings is listed there', async ({ page, request }) => {
   const project = await api.createProject(request);
-  await openProjectTab(page, project.id, 'Project Settings');
+  await openProjectTab(page, project.id, 'Settings');
 
   const attachments = page.locator('app-attachments');
   await expect(attachments.getByText('No attachments')).toBeVisible();

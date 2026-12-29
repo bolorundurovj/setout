@@ -5,7 +5,7 @@ import { BudgetService } from '../budget/budget.service';
 import { ExpenseService } from '../expenses/expense.service';
 import type { RequestStatus } from '../ui/request-status';
 import { BudgetCompareComponent, type CompareRow } from './budget-compare.component';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 const project: ProjectRead = {
   id: 'p1',
@@ -78,6 +78,7 @@ describe('BudgetCompareComponent', () => {
     TestBed.configureTestingModule({
       imports: [BudgetCompareComponent],
       providers: [
+        provideRouter([]),
         {
           provide: BudgetService,
           useValue: {
@@ -176,8 +177,8 @@ describe('BudgetCompareComponent', () => {
 
   it('computes a negative remaining amount when over budget', () => {
     const c = render([], summary(1000, 500));
-    expect(c.remaining(row({ budgeted: 100_000, spent: 40_000 }))).toBe('600');
-    expect(c.remaining(row({ budgeted: 100_000, spent: 140_000 }))).toBe('-400');
+    expect(c.remaining(row({ budgeted: 100_000, spent: 40_000 }))).toBe('₦600');
+    expect(c.remaining(row({ budgeted: 100_000, spent: 140_000 }))).toBe('\u2212₦400');
     expect(c.isOverBudget(row({ budgeted: 100_000, spent: 140_000 }))).toBe(true);
   });
 
@@ -197,14 +198,12 @@ describe('BudgetCompareComponent', () => {
     expect(c.totalOverBudget()).toBe(true);
     expect(c.totalRemaining()).toBe(-17_630_000);
     expect(c.totalUsed()).toBe('108%');
-    expect(c.countLabel()).toBe('15 expenses');
   });
 
   it('shows no total variance without a budget', () => {
     const c = render([], summary(0, 500_000), {}, 1);
     expect(c.totalOverBudget()).toBe(false);
     expect(c.totalUsed()).toBe('—');
-    expect(c.countLabel()).toBe('1 expense');
   });
 
   it('loads category expenses on first open only', async () => {
@@ -278,12 +277,44 @@ describe('BudgetCompareComponent', () => {
     expect(render([], summary(1000, 500)).archivedNote()).toBe('');
   });
 
-  it('tints each category and gives the Uncategorised row the warning tint', () => {
-    const c = render([category({ id: 's1', budgeted_amount: 1000 })], summary(1000, 900, 400, 1));
-    const [categorised, uncategorised] = c.rows();
+  it('tones the Used meter by how much of the budget is spent', () => {
+    const c = render([], summary(1000, 500));
+    expect(c.tone(row({ budgeted: 1000, spent: 500 }))).toBe('');
+    expect(c.tone(row({ budgeted: 1000, spent: 900 }))).toBe('near');
+    expect(c.tone(row({ budgeted: 1000, spent: 1500 }))).toBe('over');
+    expect(c.tone(row({ budgeted: 0, spent: 1500 }))).toBe('');
+    expect(c.usedWidth(row({ budgeted: 1000, spent: 1500 }))).toBe(100);
+    expect(c.usedWidth(row({ budgeted: 1000, spent: 250 }))).toBe(25);
+  });
 
-    expect(c.tint(categorised)).toMatch(/^var[(]--tint-[1-5][)]$/);
-    expect(c.tint(uncategorised)).toBe('var(--warn-surface)');
+  it('lists each subcategory under its parent', () => {
+    const c = render(
+      [
+        category({ id: 'child', name: 'Roof tiles', parent_id: 'roof' }),
+        category({ id: 'ground', name: 'Groundwork' }),
+        category({ id: 'roof', name: 'Roof', is_group: true }),
+      ],
+      summary(1000, 500),
+    );
+    expect(c.rows().map((r) => r.id)).toEqual(['ground', 'roof', 'child']);
+    expect(c.rows()[2].isSubcategory).toBe(true);
+  });
+
+  it('links the Uncategorised row to the uncategorised expenses', () => {
+    const c = render([], summary(1000, 500, 6_100_000, 1));
+    fixture.detectChanges();
+    expect(c.assignLabel(c.rows()[0])).toBe('Assign 1 Expense');
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      'a.assign',
+    );
+    expect(link?.textContent?.trim()).toBe('Assign 1 Expense');
+    expect(link?.getAttribute('href')).toBe('/projects/p1/expenses?uncategorised=1');
+  });
+
+  it('ignores a summary that belongs to another project', () => {
+    const c = render([], { ...summary(1000, 500, 400, 1), project_id: 'other' });
+    expect(c.rows()).toEqual([]);
+    expect(c.budgetedTotal()).toBe(0);
   });
 
   describe('load states', () => {
@@ -299,11 +330,11 @@ describe('BudgetCompareComponent', () => {
       expenseStatus.set('loading');
       render();
       expect(text()).toContain('Loading…');
-      expect(text()).not.toContain('No categories yet');
+      expect(text()).not.toContain('No budget yet');
 
       expenseStatus.set('ready');
       fixture.detectChanges();
-      expect(text()).toContain('No categories yet');
+      expect(text()).toContain('No budget yet');
     });
 
     it('shows the load error instead of the empty state', () => {
@@ -311,7 +342,7 @@ describe('BudgetCompareComponent', () => {
       render();
       const banner = (fixture.nativeElement as HTMLElement).querySelector('.banner.warn');
       expect(banner?.textContent).toContain('Could not load the budget.');
-      expect(text()).not.toContain('No categories yet');
+      expect(text()).not.toContain('No budget yet');
     });
 
     it('shows an expense load error', () => {

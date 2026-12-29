@@ -1,0 +1,47 @@
+<section class="card summary-card" aria-label="Budget summary">
+  @if (summary()) {
+    <div class="figures">
+      <div class="figure">
+        <span class="lbl">Spent</span>
+        <span class="t-figure">{{ money(spent()) }}</span>
+      </div>
+      <div class="figure">
+        <span class="lbl">Budgeted</span>
+        <span class="t-figure" [class.muted]="!hasBudget()">
+          {{ hasBudget() ? money(budgeted()) : '—' }}
+        </span>
+      </div>
+      <div class="figure" [class.over]="isOverBudget()">
+        <span class="lbl">{{ varianceLabel() }}</span>
+        <span class="t-figure" [class.muted]="varianceAmount() === null">
+          {{ varianceAmount() === null ? '—' : money(varianceAmount()!) }}
+        </span>
+      </div>
+      <div class="figure">
+        <span class="lbl">Uncategorised</span>
+        <span class="t-figure">{{ money(uncategorised()) }}</span>
+      </div>
+    </div>
+
+    <div class="usage">
+      <div class="meter" role="img" [attr.aria-label]="meterLabel()">
+        <span [style.width.%]="bar().fill"></span>
+        @if (bar().over > 0) {
+          <span class="over" [style.width.%]="bar().over"></span>
+        }
+      </div>
+      <div class="summary">
+        <span class="num">{{ usedNote() }}</span>
+        @if (!hasBudget()) {
+          <a class="link" [routerLink]="['/projects', project().id, 'budget']">Set a Budget</a>
+        } @else if (budgetSetNote()) {
+          <span class="num">{{ budgetSetNote() }}</span>
+        }
+      </div>
+    </div>
+  } @else if (failed()) {
+    <p class="t-small state" role="alert">Could not load the budget summary.</p>
+  } @else {
+    <p class="t-small state" role="status">Loading the budget summary…</p>
+  }
+</section>

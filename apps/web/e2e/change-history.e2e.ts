@@ -20,7 +20,7 @@ test('edits show in the expense drawer, the budget item dialog and the project t
   const history = drawer.locator('app-change-history');
   await expect(history.locator('.change').first()).toContainText('Updated');
   await expect(history.locator('.change').first()).toContainText(ADMIN.name);
-  await expect(history.locator('.change').first()).toContainText('100.00 → 150.00');
+  await expect(history.locator('.change').first()).toContainText('100 → 150');
   await drawer.getByRole('button', { name: 'Close' }).click();
 
   const patched = await request.patch(`/api/budget-items/${item.id}`, {
@@ -33,11 +33,16 @@ test('edits show in the expense drawer, the budget item dialog and the project t
   await page.getByRole('button', { name: 'Change History' }).click();
   const dialog = page.getByRole('dialog', { name: 'Change History' });
   await expect(dialog.locator('.change').first()).toContainText('Budgeted');
-  await expect(dialog.locator('.change').first()).toContainText('500,000.00 → 650,000.00');
+  await expect(dialog.locator('.change').first()).toContainText('500,000 → 650,000');
   await dialog.getByRole('button', { name: 'Close' }).click();
 
-  await page.getByRole('tab', { name: 'Change History', exact: true }).click();
+  await page.getByRole('tab', { name: 'Activity', exact: true }).click();
   const rows = page.locator('app-change-history .change');
-  await expect(rows.first()).toContainText('Budget item: Blocks');
-  await expect(rows.nth(1)).toContainText('Expense: Cement');
+  await expect(rows.first()).toContainText('Budget item edited: Blocks');
+  await expect(rows.first()).toContainText(/Budgeted: \D?500,000 → \D?650,000/);
+  await expect(rows.nth(1)).toContainText('Expense edited: Cement');
+
+  await page.getByRole('button', { name: 'Budget', exact: true }).click();
+  await expect(rows.first()).toContainText('Budget item edited: Blocks');
+  await expect(page.locator('app-change-history')).not.toContainText('Expense edited: Cement');
 });

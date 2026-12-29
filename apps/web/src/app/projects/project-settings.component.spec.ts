@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { Api } from '@setout/api-client';
 import type { ProjectRead, CategoryRead } from '@setout/api-client';
 import { BudgetService } from '../budget/budget.service';
 import { ToastService } from '../toast.service';
+import { ProjectExportService } from './project-export.service';
 import { ProjectSettingsComponent } from './project-settings.component';
 import { ProjectService } from './project.service';
 
@@ -51,12 +52,17 @@ describe('ProjectSettingsComponent', () => {
   let renamed: unknown[];
   let archived: string[];
   let restored: string[];
-  let toasts: { message: string; type?: string }[];
+  let toasts: { message: string; type?: string; run?: () => void }[];
   let changes: number;
   let saveResult: ProjectRead | null;
+  let projectCalls: string[];
   let categoryResult: boolean;
 
-  function render(categories: CategoryRead[] = [], budgetError: string | null = null) {
+  function render(
+    categories: CategoryRead[] = [],
+    budgetError: string | null = null,
+    current: ProjectRead = project,
+  ) {
     navigations = [];
     saved = [];
     renamed = [];
@@ -66,12 +72,13 @@ describe('ProjectSettingsComponent', () => {
     changes = 0;
     saveResult = project;
     categoryResult = true;
+    projectCalls = [];
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [ProjectSettingsComponent],
       providers: [
-        { provide: Router, useValue: { navigate: (...args: unknown[]) => navigations.push(args) } },
+        provideRouter([]),
         { provide: Api, useValue: { rootUrl: '' } },
         {
           provide: ProjectService,
@@ -81,6 +88,11 @@ describe('ProjectSettingsComponent', () => {
               saved.push({ id, body });
               return saveResult;
             },
+            currencies: () => [{ code: 'NGN', name: 'Nigerian Naira', exponent: 2 }],
+            loadCurrencies: async () => undefined,
+            archive: async (id: string) => void projectCalls.push(`archive ${id}`),
+            restore: async (id: string) => void projectCalls.push(`restore ${id}`),
+            delete: async (id: string) => void projectCalls.push(`delete ${id}`),
           },
         },
         {
@@ -108,36 +120,37 @@ describe('ProjectSettingsComponent', () => {
         {
           provide: ToastService,
           useValue: {
-            show: (message: string, type?: string) => void toasts.push({ message, type }),
+            show: (message: string, type?: string, options?: { action?: { run: () => void } }) =>
+              void toasts.push({ message, type, run: options?.action?.run }),
           },
         },
       ],
     });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(async (...args) => {
+      navigations.push(args);
+      return true;
+    });
     const fixture = TestBed.createComponent(ProjectSettingsComponent);
-    fixture.componentRef.setInput('project', project);
+    fixture.componentRef.setInput('project', current);
     fixture.componentInstance.changed.subscribe(() => (changes += 1));
     fixture.detectChanges();
     return fixture.componentInstance;
   }
 
-  async function ready(categories: CategoryRead[] = [], budgetError: string | null = null) {
-    const component = render(categories, budgetError);
+  async function ready(
+    categories: CategoryRead[] = [],
+    budgetError: string | null = null,
+    current: ProjectRead = project,
+  ) {
+    const component = render(categories, budgetError, current);
     await Promise.resolve();
     return component;
   }
 
-  it('builds the export URL for this project', async () => {
-    expect((await ready()).exportUrl()).toBe('/api/projects/p1/export.xlsx');
-  });
-
-  it('builds the CSV export URL for each sheet', async () => {
+  it('names the currency and links the sample workbook', async () => {
     const component = await ready();
-    expect(component.csvUrl('budget')).toBe('/api/projects/p1/export.csv?sheet=budget');
-    expect(component.csvUrl('expenses')).toBe('/api/projects/p1/export.csv?sheet=expenses');
-  });
-
-  it('builds the report URL for this project', async () => {
-    expect((await ready()).reportUrl()).toBe('/api/projects/p1/report.pdf');
+    expect(component.currencyName()).toBe('NGN · Nigerian Naira');
+    expect(component.sampleUrl()).toContain('kind=example');
   });
 
   it('opens the import page with this project selected', async () => {
@@ -203,7 +216,9 @@ describe('ProjectSettingsComponent', () => {
     await component.save();
 
     expect(changes).toBe(0);
-    expect(toasts[0]).toEqual({ message: 'Could not save the project.', type: 'error' });
+    expect(toasts[0]).toEqual(
+      expect.objectContaining({ message: 'Could not save the project.', type: 'error' }),
+    );
   });
 
   it('derives the currency format from the money formatter', async () => {
@@ -211,7 +226,25 @@ describe('ProjectSettingsComponent', () => {
     expect(component.currencyFormat().decimals).toBe('2');
     expect(component.currencyFormat().position).toBe('before');
     expect(component.currencyFormat().separators).toBe(',   .');
-    expect(component.preview()).toContain('48,893.00');
+  });
+
+  it('downloads each export from the Export card', async () => {
+    const component = await ready();
+    const download = vi
+      .spyOn(TestBed.inject(ProjectExportService), 'download')
+      .mockResolvedValue(undefined);
+    component.download('workbook');
+    component.download('report');
+    expect(download.mock.calls).toEqual([
+      ['p1', 'workbook'],
+      ['p1', 'report'],
+    ]);
+    expect(component.exportOptions.map((option) => option.label)).toEqual([
+      'Workbook',
+      'Budget',
+      'Expenses',
+      'Project Report',
+    ]);
   });
 
   it('counts the expenses in each category', async () => {
@@ -221,21 +254,23 @@ describe('ProjectSettingsComponent', () => {
     expect(component.countLabel(category({ expense_count: 4 }))).toBe('4 expenses');
   });
 
-  it('offers archive only for a category with no expenses', async () => {
+  it('allows archive only for a category with no expenses', async () => {
     const component = await ready();
     expect(component.canArchive(category({ expense_count: 0 }))).toBe(true);
     expect(component.canArchive(category({ expense_count: 1 }))).toBe(false);
   });
 
-  it('gives each top-level category its own tint and a child its parent tint', async () => {
-    const component = await ready([
-      category({ id: 'a' }),
-      category({ id: 'b', sort_order: 1 }),
-      category({ id: 'b1', parent_id: 'b' }),
-    ]);
-    expect(component.tint(category({ id: 'a' }))).toBe('tint-1');
-    expect(component.tint(category({ id: 'b' }))).toBe('tint-2');
-    expect(component.tint(category({ id: 'b1', parent_id: 'b' }))).toBe('tint-2');
+  it('explains instead of archiving a category that has expenses', async () => {
+    const component = await ready();
+    await component.archive(category({ name: 'Interior work', expense_count: 2 }));
+
+    expect(archived).toEqual([]);
+    expect(toasts[0]).toEqual(
+      expect.objectContaining({
+        message: 'Interior work has 2 expenses, so it can only be renamed.',
+        type: 'info',
+      }),
+    );
   });
 
   it('renames a category and closes the rename field', async () => {
@@ -266,34 +301,26 @@ describe('ProjectSettingsComponent', () => {
 
     await component.rename(category({ name: 'Concrete foundation' }));
 
-    expect(toasts[0]).toEqual({
-      message: 'A category with that name already exists',
-      type: 'error',
-    });
+    expect(toasts[0]).toEqual(
+      expect.objectContaining({
+        message: 'A category with that name already exists',
+        type: 'error',
+      }),
+    );
   });
 
-  it('confirms before archiving a category, one category at a time', async () => {
+  it('archives a category straight away with an Undo that restores it', async () => {
     const component = await ready();
-    component.confirmArchive(category({ id: 'a' }));
-    expect(component.archiving()).toBe('a');
-
-    component.startRename(category({ id: 'b' }));
-    expect(component.archiving()).toBeNull();
-    expect(component.renaming()).toBe('b');
-
-    component.confirmArchive(category({ id: 'a' }));
-    expect(component.renaming()).toBeNull();
-  });
-
-  it('archives a category after confirmation', async () => {
-    const component = await ready();
-    component.confirmArchive(category({ id: 'a' }));
+    component.startRename(category({ id: 'a' }));
 
     await component.archive(category({ id: 'a', name: 'Landscaping' }));
 
     expect(archived).toEqual(['a']);
-    expect(component.archiving()).toBeNull();
+    expect(component.renaming()).toBeNull();
     expect(toasts[0].message).toBe('Landscaping archived.');
+    toasts[0].run?.();
+    await Promise.resolve();
+    expect(restored).toEqual(['a']);
   });
 
   it('shows why a category with expenses cannot be archived', async () => {
@@ -302,21 +329,12 @@ describe('ProjectSettingsComponent', () => {
 
     await component.archive(category({ name: 'Interior work' }));
 
-    expect(toasts[0]).toEqual({
-      message: 'A category with expenses cannot be archived, only renamed',
-      type: 'error',
-    });
-  });
-
-  it('restores the last archived category', async () => {
-    const component = await ready();
-    await component.archive(category({ id: 'a', name: 'Landscaping' }));
-    expect(component.lastArchived()?.id).toBe('a');
-
-    await component.restoreLastArchived();
-
-    expect(restored).toEqual(['a']);
-    expect(component.lastArchived()).toBeNull();
+    expect(toasts[0]).toEqual(
+      expect.objectContaining({
+        message: 'A category with expenses cannot be archived, only renamed',
+        type: 'error',
+      }),
+    );
   });
 
   it('does not reload categories a second time when restoring', async () => {
@@ -326,5 +344,64 @@ describe('ProjectSettingsComponent', () => {
     await component.restore(category({ id: 'a', name: 'Landscaping' }));
 
     expect(loadSpy).not.toHaveBeenCalled();
+  });
+
+  it('saves a new status straight away', async () => {
+    const component = await ready();
+    await component.saveStatus('on_hold');
+
+    expect(saved).toEqual([{ id: 'p1', body: { status: 'on_hold' } }]);
+    expect(changes).toBe(1);
+    expect(toasts[0].message).toBe('Status set to On Hold.');
+  });
+
+  it('puts the status back when saving it fails', async () => {
+    const component = await ready();
+    saveResult = null;
+    await component.saveStatus('completed');
+
+    expect(component.status()).toBe('active');
+    expect(changes).toBe(0);
+    expect(toasts[0].type).toBe('error');
+  });
+
+  it('reopens a closed project as active', async () => {
+    const component = await ready([], null, { ...project, status: 'closed' });
+    await component.reopen();
+    expect(saved).toEqual([{ id: 'p1', body: { status: 'active' } }]);
+    expect(toasts[0].message).toBe('Project reopened.');
+  });
+
+  it('archives a closed project with an Undo that restores it', async () => {
+    const component = await ready([], null, { ...project, status: 'closed' });
+    await component.archiveProject();
+
+    expect(projectCalls).toEqual(['archive p1']);
+    expect(component.projectAction()).toBeNull();
+    expect(changes).toBe(1);
+    toasts[0].run?.();
+    await Promise.resolve();
+    expect(projectCalls).toEqual(['archive p1', 'restore p1']);
+  });
+
+  it('does not allow edits to an archived project', async () => {
+    const component = await ready([], null, { ...project, archived_at: '2026-08-16T00:00:00Z' });
+    component.name.set('Something else');
+    expect(component.archived()).toBe(true);
+    expect(component.canSave()).toBe(false);
+  });
+
+  it('deletes an archived project only after DELETE is typed, then opens Projects', async () => {
+    const component = await ready([], null, { ...project, archived_at: '2026-08-16T00:00:00Z' });
+    component.requestProjectAction('delete');
+    await component.deleteProject();
+    expect(projectCalls).toEqual([]);
+
+    component.projectDeleteText.set('delete');
+    await component.deleteProject();
+
+    expect(projectCalls).toEqual(['delete p1']);
+    expect(navigations.at(-1)?.[0]).toEqual(['/projects']);
+    expect(toasts.at(-1)?.message).toBe('Project permanently deleted.');
   });
 });

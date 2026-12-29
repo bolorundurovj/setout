@@ -1,35 +1,74 @@
 @if (project(); as p) {
-  <div class="project-bar">
-    <div class="identity">
-      <span class="initials t-mono">{{ initials(p.name) }}</span>
-      <h1 class="project-name">{{ p.name }}</h1>
-      <app-currency-pill [code]="p.currency_code" tone="surface" />
-      @if (p.land_id) {
-        <a class="nav-link t-mono" [routerLink]="['/lands', p.land_id]">{{ p.land_name }}</a>
-      }
-      <a class="nav-link t-mono" routerLink="/projects">&#8592; Projects</a>
-    </div>
-    <app-button (pressed)="newExpense()">New Expense</app-button>
-  </div>
+  <header class="project-head" [class.overview]="activeTab() === 'overview'">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a routerLink="/projects">Projects</a>
+      <span class="sep" aria-hidden="true">/</span>
+      <span [attr.aria-current]="activeTab() === 'overview' ? 'page' : null">{{ p.name }}</span>
+    </nav>
 
-  <div class="tabs" role="tablist" aria-label="Project sections">
-    @for (tab of tabs; track tab.key; let i = $index) {
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        [id]="'project-' + tab.key + '-tab'"
-        [class.active]="tab.key === activeTab()"
-        [attr.aria-selected]="tab.key === activeTab()"
-        [attr.aria-controls]="'project-' + tab.key + '-panel'"
-        [attr.tabindex]="tab.key === activeTab() ? 0 : -1"
-        (click)="selectTab(tab.key)"
-        (keydown)="onTabKey($event, i)"
-      >
-        <span class="tab-name">{{ tab.name }}</span>
-      </button>
+    <div class="identity-row">
+      <div class="identity">
+        <span class="initials big" aria-hidden="true">{{ initials(p.name) }}</span>
+        <div class="titles">
+          <h1 class="t-display title">
+            {{ activeTab() === 'overview' ? p.name : activeHeading() }}
+          </h1>
+          <div class="meta">
+            <span class="code">{{ p.currency_code }}</span>
+            @if (activeTab() !== 'overview') {
+              <span>{{ p.name }}</span>
+            } @else if (p.notes) {
+              <span class="notes">{{ p.notes }}</span>
+            }
+            @if (p.land_id) {
+              @if (activeTab() !== 'overview' || p.notes) {
+                <span class="sep" aria-hidden="true">&middot;</span>
+              }
+              <a [routerLink]="['/lands', p.land_id]">{{ p.land_name }}</a>
+            }
+            @if (p.status !== 'active') {
+              <span class="tag" [class.warn]="p.status === 'on_hold'">{{
+                statusLabel(p.status)
+              }}</span>
+            }
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <app-export-menu [projectId]="p.id" />
+        <button type="button" class="btn" (click)="newExpense()">
+          <app-icon name="plus" />
+          New Expense
+        </button>
+      </div>
+    </div>
+
+    @if (activeTab() === 'overview') {
+      <app-project-summary class="overview-summary" [project]="p" />
     }
-  </div>
+
+    <div class="tabs" role="tablist" aria-label="Project sections">
+      @for (tab of tabs; track tab.key; let i = $index) {
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          [id]="'project-' + tab.key + '-tab'"
+          [class.active]="tab.key === activeTab()"
+          [attr.aria-selected]="tab.key === activeTab()"
+          [attr.aria-controls]="'project-' + tab.key + '-panel'"
+          [attr.tabindex]="tab.key === activeTab() ? 0 : -1"
+          (click)="selectTab(tab.key)"
+          (keydown)="onTabKey($event, i)"
+        >
+          {{ tab.name }}
+          @if (tabCount(tab.key); as count) {
+            <span class="count num" aria-hidden="true">{{ count }}</span>
+          }
+        </button>
+      }
+    </div>
+  </header>
 
   <div
     class="page"
@@ -37,37 +76,37 @@
     [id]="'project-' + activeTab() + '-panel'"
     [attr.aria-labelledby]="'project-' + activeTab() + '-tab'"
   >
-    @if (activeTab() === 'compare') {
-      <app-budget-compare [project]="p" [openCategory]="category()" />
-    } @else if (activeTab() === 'budget') {
-      <app-budget [project]="p" />
-    } @else if (activeTab() === 'expenses') {
-      <app-expenses [project]="p" [filters]="expenseFilters()" [openExpenseId]="expense()" />
-    } @else if (activeTab() === 'agreements') {
-      <app-agreements [project]="p" />
-    } @else if (activeTab() === 'deliveries') {
-      <app-deliveries [project]="p" />
-    } @else if (activeTab() === 'changes') {
-      <div class="card">
-        <app-change-history [target]="{ projectId: p.id }" [exponent]="p.currency_exponent" />
-      </div>
-    } @else if (activeTab() === 'months') {
-      <app-months [project]="p" />
-    } @else if (activeTab() === 'settings') {
-      <app-project-settings [project]="p" (changed)="load()" />
-    } @else {
-      <app-project-dashboard
-        [project]="p"
-        (openTab)="selectTab($event)"
-        (openCategory)="openCategory($event)"
-      />
+    @switch (activeTab()) {
+      @case ('expenses') {
+        <app-expenses [project]="p" [filters]="expenseFilters()" [openExpenseId]="expense()" />
+      }
+      @case ('budget') {
+        <app-budget [project]="p" />
+      }
+      @case ('commitments') {
+        <app-commitments [project]="p" />
+      }
+      @case ('activity') {
+        <app-change-history
+          [target]="{ projectId: p.id }"
+          [exponent]="p.currency_exponent"
+          [currency]="p.currency_code"
+          [land]="p.land_id ? { id: p.land_id, name: p.land_name ?? '' } : null"
+        />
+      }
+      @case ('settings') {
+        <app-project-settings [project]="p" (changed)="load()" />
+      }
+      @default {
+        <app-project-dashboard [project]="p" [openCategory]="category()" />
+      }
     }
   </div>
 } @else {
   <div class="page">
     <div class="card">
       <p class="t-body">{{ projects.error() ?? 'Loading project…' }}</p>
-      <p class="t-small"><a class="link" routerLink="/projects">Back to Projects</a></p>
+      <p class="t-small"><a routerLink="/projects">Back to Projects</a></p>
     </div>
   </div>
 }

@@ -1,9 +1,12 @@
-import { TestBed } from '@angular/core/testing';
-import type { ProjectRead, CategoryRead } from '@setout/api-client';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { DeliveryRead, PersonBalance, ProjectRead } from '@setout/api-client';
 import { AgreementService } from '../agreements/agreement.service';
 import { BudgetService } from '../budget/budget.service';
 import { DeliveryService } from '../deliveries/delivery.service';
 import { ExpenseService } from '../expenses/expense.service';
+import { ToastService } from '../toast.service';
 import { ProjectDashboardComponent } from './project-dashboard.component';
 
 const project: ProjectRead = {
@@ -22,342 +25,303 @@ const project: ProjectRead = {
   archived_at: null,
 };
 
-function category(over: Partial<CategoryRead> = {}): CategoryRead {
+function delivery(over: Partial<DeliveryRead> = {}): DeliveryRead {
   return {
-    id: 's1',
+    id: 'd1',
     project_id: 'p1',
-    code: null,
-    name: 'Concrete foundation',
-    parent_id: null,
-    sort_order: 0,
-    is_group: false,
-    budgeted_amount: 0,
-    own_budgeted_amount: 0,
-    spent_amount: 0,
-    own_spent_amount: 0,
-    expense_count: 0,
-    own_expense_count: 0,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
+    expense_id: 'x1',
+    description: '17 bags of cement',
+    vendor_id: 'v1',
+    vendor_name: 'Corner Depot Cement',
+    amount: 7_650_000,
+    currency_code: 'NGN',
+    currency_exponent: 2,
+    expected: null,
+    received_at: null,
+    spent_on: '2026-11-12',
+    attachment_count: 0,
+    created_at: '2026-11-12T00:00:00Z',
+    updated_at: '2026-11-12T00:00:00Z',
     archived_at: null,
     ...over,
   };
 }
 
+function balance(over: Partial<PersonBalance> = {}): PersonBalance {
+  return {
+    person_id: 'pe1',
+    person_name: 'Aunty Ngozi',
+    project_id: 'p1',
+    currency_code: 'NGN',
+    currency_exponent: 2,
+    advanced_amount: 8_000_000,
+    spent_amount: 4_750_000,
+    balance_amount: 3_250_000,
+    ...over,
+  };
+}
+
+interface Setup {
+  agreements?: unknown[];
+  payments?: Record<string, unknown[]>;
+  balances?: PersonBalance[];
+  outstanding?: DeliveryRead[];
+  outstandingTotal?: number;
+  months?: Record<string, unknown> | null;
+}
+
 describe('ProjectDashboardComponent', () => {
-  function render(
-    summary: Record<string, unknown> | null,
-    categories: CategoryRead[] = [],
-    expenseCount = 0,
-    agreements: unknown[] = [],
-    balances: unknown[] = [],
-    outstanding: { description: string; vendor_name: string | null; amount: number }[] = [],
-  ) {
+  let fixture: ComponentFixture<ProjectDashboardComponent>;
+  let calls: string[];
+  let toasts: { message: string; options?: { action?: { label: string; run: () => void } } }[];
+  const outstandingRows = signal<DeliveryRead[]>([]);
+
+  function render(setup: Setup = {}) {
+    calls = [];
+    toasts = [];
+    outstandingRows.set(setup.outstanding ?? []);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [ProjectDashboardComponent],
       providers: [
+        provideRouter([]),
         {
           provide: AgreementService,
           useValue: {
-            agreements: () => agreements,
-            balances: () => balances,
+            agreements: () => setup.agreements ?? [],
+            agreementExpenses: () => setup.payments ?? {},
+            balances: () => setup.balances ?? [],
+            status: () => 'ready',
+            balancesStatus: () => 'ready',
             load: async () => undefined,
             loadBalances: async () => undefined,
+            loadAgreementExpenses: async () => calls.push('agreement expenses'),
           },
         },
         {
           provide: DeliveryService,
           useValue: {
             outstanding: () => ({
-              rows: outstanding,
-              total: outstanding.length,
-              outstandingAmount: outstanding.reduce((sum, row) => sum + row.amount, 0),
+              rows: outstandingRows(),
+              total: setup.outstandingTotal ?? outstandingRows().length,
+              outstandingAmount: 0,
             }),
-            loadOutstanding: async () => undefined,
+            outstandingStatus: () => 'ready',
+            loadOutstanding: async (...args: unknown[]) => {
+              calls.push(args[3] ? 'reload outstanding' : 'load outstanding');
+            },
+            markReceived: async (id: string) => {
+              calls.push(`received ${id}`);
+              outstandingRows.set([]);
+            },
+            markOutstanding: async (id: string) => calls.push(`outstanding ${id}`),
           },
         },
         {
           provide: BudgetService,
-          useValue: {
-            categories: () => categories,
-            status: () => 'ready',
-            load: async () => undefined,
-          },
+          useValue: { categories: () => [], status: () => 'ready', load: async () => undefined },
         },
         {
           provide: ExpenseService,
           useValue: {
-            summary: () => summary,
-            total: () => expenseCount,
+            summary: () => null,
+            total: () => 0,
+            status: () => 'ready',
+            months: () => setup.months ?? null,
+            monthsStatus: () => 'ready',
+            categoryPage: () => undefined,
+            categoryStatus: () => 'ready',
             load: async () => undefined,
+            loadMonths: async () => undefined,
+            loadForCategory: async () => undefined,
+          },
+        },
+        {
+          provide: ToastService,
+          useValue: {
+            show: (message: string, _type?: string, options?: never) =>
+              toasts.push({ message, options }),
           },
         },
       ],
     });
-    const fixture = TestBed.createComponent(ProjectDashboardComponent);
+    fixture = TestBed.createComponent(ProjectDashboardComponent);
     fixture.componentRef.setInput('project', project);
     fixture.detectChanges();
     return fixture.componentInstance;
   }
 
-  const summary = (
-    budgeted: number,
-    spent: number,
-    uncategorised = 0,
-    variance: number | null = null,
-  ) => ({
-    budgeted_amount: budgeted,
-    spent_amount: spent,
-    uncategorised_amount: uncategorised,
-    variance_percent: variance,
-  });
+  const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
 
-  it('shows Remaining when under budget', () => {
-    const c = render(summary(215_000_000, 100_000_000, 0, -53.49));
-    expect(c.isOverBudget()).toBe(false);
-    expect(c.varianceLabel()).toBe('Remaining');
-    expect(c.varianceAmount()).toBe(115_000_000);
-  });
-
-  it('shows Over budget by and the variance when over budget', () => {
-    const c = render(summary(215_000_000, 232_630_000, 6_100_000, 8.2));
-    expect(c.isOverBudget()).toBe(true);
-    expect(c.varianceLabel()).toBe('Over budget by');
-    expect(c.varianceAmount()).toBe(17_630_000);
-    expect(c.varianceNote()).toContain('8.2% over budget');
-  });
-
-  it('shows no variance without a budget', () => {
-    const c = render(summary(0, 50_000_000));
-    expect(c.varianceAmount()).toBeNull();
-    expect(c.isOverBudget()).toBe(false);
-    expect(c.usedLabel()).toBe('—');
-    expect(c.varianceNote()).toContain('No budget set');
-  });
-
-  it('fills the meter proportionally and splits over-budget spend across used and over segments', () => {
-    expect(render(summary(1000, 250)).usedPercent()).toBe(25);
-    expect(render(summary(1000, 250)).overBudgetPercent()).toBe(0);
-    const over = render(summary(100, 150));
-    expect(over.usedPercent()).toBeCloseTo(66.6667, 3);
-    expect(over.overBudgetPercent()).toBeCloseTo(33.3333, 3);
-    expect(render(summary(0, 500)).usedPercent()).toBe(0);
-  });
-
-  it('counts expenses and notes the uncategorised amount', () => {
-    const c = render(summary(1000, 500, 200), [], 3);
-    expect(c.spentNote()).toContain('3 expenses');
-    expect(c.spentNote()).toContain('uncategorised');
-  });
-
-  it('omits categories with nothing budgeted or spent', () => {
-    const c = render(summary(1000, 500), [
-      category({ id: 's1', budgeted_amount: 1000 }),
-      category({ id: 's2', name: 'Untouched' }),
-    ]);
-    expect(c.rows().map((s) => s.id)).toEqual(['s1']);
-  });
-
-  it('sorts the largest overspend first', () => {
-    const c = render(summary(1000, 900), [
-      category({ id: 'under', budgeted_amount: 500, spent_amount: 100 }),
-      category({ id: 'over', budgeted_amount: 100, spent_amount: 800 }),
-    ]);
-    expect(c.rows()[0].id).toBe('over');
-  });
-
-  it('flags a category that is over budget', () => {
-    const c = render(summary(1000, 500));
-    expect(c.categoryIsOverBudget(category({ budgeted_amount: 100, spent_amount: 800 }))).toBe(
-      true,
+  it('shows the Budget by Category table and links View All to the Commitments tab', () => {
+    render();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-budget-compare')).toBeTruthy();
+    const viewAll = Array.from(element.querySelectorAll('a')).find(
+      (link) => link.textContent?.trim() === 'View All',
     );
-    expect(c.categoryIsOverBudget(category({ budgeted_amount: 800, spent_amount: 100 }))).toBe(
-      false,
-    );
-    expect(c.categoryIsOverBudget(category({ budgeted_amount: 0, spent_amount: 800 }))).toBe(false);
+    expect(viewAll?.getAttribute('href')).toBe('/projects/p1/commitments');
   });
 
-  it('shows spent against budgeted per category, or No budget set', () => {
-    const c = render(summary(1000, 500));
-    expect(c.categoryNote(category({ budgeted_amount: 100_000, spent_amount: 50_000 }))).toBe(
-      '500 / 1,000',
-    );
-    expect(c.categoryNote(category({ budgeted_amount: 0, spent_amount: 50_000 }))).toBe(
-      'No budget set',
-    );
-  });
-
-  it('shows no alerts when nothing needs attention', () => {
-    expect(render(summary(1000, 500)).alerts()).toEqual([]);
-  });
-
-  it('flags uncategorised expenses', () => {
-    const alerts = render(summary(1000, 500, 5_300_000)).alerts();
-    expect(alerts.length).toBe(1);
-    expect(alerts[0].title).toBe('Uncategorised expenses');
-    expect(alerts[0].amount).toBe('53,000');
-    expect(alerts[0].urgent).toBe(true);
-  });
-
-  it('flags agreement balances and ignores settled agreements', () => {
-    const alerts = render(summary(1000, 500), [], 0, [
-      {
-        id: 'a1',
-        vendor_name: 'Kunle Bricklaying',
-        description: 'Block work',
-        balance_amount: 3_500_000,
-      },
-      { id: 'a2', vendor_name: 'Paid Up Co', description: 'Roofing', balance_amount: 0 },
-    ]).alerts();
-    expect(alerts.length).toBe(1);
-    expect(alerts[0].title).toBe('Agreement balance');
-    expect(alerts[0].detail).toBe('Kunle Bricklaying · block work');
-    expect(alerts[0].amount).toBe('35,000');
-  });
-
-  it('flags a negative person balance and ignores a positive one', () => {
-    const alerts = render(
-      summary(1000, 500),
-      [],
-      0,
-      [],
-      [
-        { person_id: 'pe1', person_name: 'Aunty Ngozi', balance_amount: -3_250_000 },
-        { person_id: 'pe2', person_name: 'Holder', balance_amount: 5_000 },
-      ],
-    ).alerts();
-    expect(alerts.length).toBe(1);
-    expect(alerts[0].title).toBe('Owed to Aunty Ngozi');
-    expect(alerts[0].amount).toBe('32,500');
-  });
-
-  it('names the single outstanding delivery', () => {
-    const alerts = render(
-      summary(1000, 500),
-      [],
-      0,
-      [],
-      [],
-      [{ description: '17 bags of cement', vendor_name: 'Corner Depot Cement', amount: 7_650_000 }],
-    ).alerts();
-
-    const outstanding = alerts.find((a) => a.title === 'Outstanding deliveries');
-    expect(outstanding?.detail).toBe('17 bags of cement · Corner Depot Cement');
-    expect(outstanding?.amount).toBe('76,500');
-    expect(outstanding?.urgent).toBe(false);
-  });
-
-  it('counts outstanding deliveries when there are several', () => {
-    const alerts = render(
-      summary(1000, 500),
-      [],
-      0,
-      [],
-      [],
-      [
-        { description: '17 bags of cement', vendor_name: 'Corner Depot', amount: 7_650_000 },
-        { description: 'Roofing sheets', vendor_name: 'Bright Star', amount: 2_350_000 },
-      ],
-    ).alerts();
-
-    const outstanding = alerts.find((a) => a.title === 'Outstanding deliveries');
-    expect(outstanding?.detail).toBe('2 paid items outstanding');
-    expect(outstanding?.amount).toBe('100,000');
-  });
-
-  it('notes a missing vendor on an outstanding delivery', () => {
-    const alerts = render(
-      summary(1000, 500),
-      [],
-      0,
-      [],
-      [],
-      [{ description: '17 bags of cement', vendor_name: null, amount: 7_650_000 }],
-    ).alerts();
-
-    expect(alerts[0].detail).toBe('17 bags of cement · vendor not recorded');
-  });
-
-  it('shows no delivery alert when none are outstanding', () => {
-    const alerts = render(summary(1000, 500)).alerts();
-    expect(alerts.some((a) => a.title === 'Outstanding deliveries')).toBe(false);
-  });
-
-  it('routes each alert to its tab', () => {
-    const alerts = render(
-      summary(1000, 500, 5_300_000),
-      [],
-      0,
-      [
+  it('shows agreements with a balance left, with what was paid and in how many payments', () => {
+    const c = render({
+      agreements: [
         {
           id: 'a1',
           vendor_name: 'Kunle Bricklaying',
           description: 'Block work',
+          agreed_amount: 18_000_000,
+          paid_amount: 14_500_000,
           balance_amount: 3_500_000,
+          archived_at: null,
+        },
+        {
+          id: 'a2',
+          vendor_name: 'Emeka Roofing',
+          description: 'Roof',
+          agreed_amount: 100,
+          paid_amount: 100,
+          balance_amount: 0,
+          archived_at: null,
         },
       ],
-      [{ person_id: 'pe1', person_name: 'Aunty Ngozi', balance_amount: -3_250_000 }],
-      [{ description: '17 bags of cement', vendor_name: 'Corner Depot', amount: 7_650_000 }],
-    ).alerts();
-
-    const tabFor = (title: string) => alerts.find((a) => a.title.startsWith(title))?.tab;
-    expect(tabFor('Uncategorised expenses')).toBe('compare');
-    expect(tabFor('Agreement balance')).toBe('agreements');
-    expect(tabFor('Outstanding deliveries')).toBe('deliveries');
-    expect(tabFor('Owed to')).toBe('agreements');
+      payments: { a1: [{}, {}, {}, {}, {}] },
+    });
+    const [agreement] = c.visibleAgreements();
+    expect(c.visibleAgreements().length).toBe(1);
+    expect(c.paidPercent(agreement)).toBeCloseTo(80.56, 1);
+    expect(c.paidNote(agreement)).toBe('₦145,000 of ₦180,000 paid in 5 payments');
+    expect(text()).toContain('₦35,000 left');
   });
 
-  it('draws every bar to a shared scale', () => {
-    const c = render(summary(3000, 1500), [
-      category({ id: 'big', budgeted_amount: 2000, spent_amount: 1000 }),
-      category({ id: 'small', budgeted_amount: 500, spent_amount: 500 }),
+  it('shows what an advance holds, and what a person is owed', () => {
+    const c = render({
+      balances: [
+        balance(),
+        balance({ person_id: 'pe2', person_name: 'Musa Danjuma', balance_amount: 0 }),
+        balance({
+          person_id: 'pe3',
+          person_name: 'Tunde Adeyemi',
+          advanced_amount: 1_000_000,
+          spent_amount: 1_500_000,
+          balance_amount: -500_000,
+        }),
+      ],
+    });
+    const [held, owed] = c.visibleBalances();
+    expect(c.visibleBalances().length).toBe(2);
+    expect(c.balanceFigure(held)).toBe('₦32,500 held');
+    expect(c.balanceNote(held)).toBe('₦47,500 of ₦80,000 spent on site');
+    expect(c.spentPercent(held)).toBeCloseTo(59.375, 3);
+    expect(c.balanceFigure(owed)).toBe('₦5,000 owed');
+    expect(c.spentPercent(owed)).toBe(100);
+  });
+
+  it('describes an outstanding delivery by vendor and due date', () => {
+    const c = render();
+    expect(c.deliveryNote(delivery())).toBe('Corner Depot Cement');
+    const year = new Date().getFullYear();
+    expect(c.deliveryNote(delivery({ expected: `${year}-01-02` }))).toBe(
+      'Corner Depot Cement · due 2 Jan',
+    );
+    expect(c.deliveryNote(delivery({ expected: '2031-12-01', is_overdue: true }))).toBe(
+      'Corner Depot Cement · was due 1 Dec 2031',
+    );
+    expect(c.deliveryNote(delivery({ vendor_name: null }))).toBe('Vendor not recorded');
+  });
+
+  it('marks a delivery received, reloads the list and offers Undo', async () => {
+    const c = render({ outstanding: [delivery()] });
+    expect(text()).toContain('Mark Received');
+
+    await c.markReceived(delivery());
+    expect(calls).toContain('received d1');
+    expect(calls).toContain('reload outstanding');
+    expect(toasts[0].message).toBe('17 bags of cement marked received.');
+    expect(toasts[0].options?.action?.label).toBe('Undo');
+
+    toasts[0].options?.action?.run();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(calls).toContain('outstanding d1');
+  });
+
+  it('counts commitments beyond the rows shown', () => {
+    const c = render({
+      outstanding: [1, 2, 3, 4].map((n) => delivery({ id: `d${n}` })),
+      outstandingTotal: 6,
+    });
+    expect(c.visibleDeliveries().length).toBe(3);
+    expect(c.hiddenCommitments()).toBe(3);
+  });
+
+  it('says when there are no open commitments', () => {
+    render();
+    expect(text()).toContain('No open agreements, advances or deliveries.');
+  });
+
+  const part = (id: string | null, name: string, amount: number) => ({
+    category_id: id,
+    name,
+    amount,
+  });
+
+  const months = (projectId = 'p1') => ({
+    project_id: projectId,
+    currency_code: 'NGN',
+    currency_exponent: 2,
+    highest_month: '2026-11',
+    total_amount: 0,
+    months: [
+      {
+        month: '2026-10',
+        amount: 1000,
+        expense_count: 2,
+        categories: [part('a', 'Structure', 600), part('b', 'Interior', 400)],
+      },
+      {
+        month: '2026-11',
+        amount: 2000,
+        expense_count: 6,
+        categories: [
+          part('a', 'Structure', 900),
+          part('c', 'Foundation', 300),
+          part('d', 'Equipment', 300),
+          part('e', 'Finishing', 200),
+          part(null, 'Uncategorised', 300),
+        ],
+      },
+    ],
+  });
+
+  it('gives the four largest categories their own colour and groups the rest as Other', () => {
+    const c = render({ months: months() });
+    expect(c.series().map((entry) => entry.name)).toEqual([
+      'Structure',
+      'Interior',
+      'Foundation',
+      'Equipment',
+      'Other',
+      'Uncategorised',
     ]);
-
-    const big = c.rows().find((row) => row.id === 'big')!;
-    const small = c.rows().find((row) => row.id === 'small')!;
-
-    expect(c.scale()).toBe(2000);
-    expect(c.fillPercent(big)).toBe(50);
-    expect(c.fillPercent(small)).toBe(25);
+    expect(c.series()[0].slot).toBe('series-1');
   });
 
-  it('positions the budget mark and the over-budget segment', () => {
-    const c = render(summary(1000, 1500), [
-      category({ id: 's1', budgeted_amount: 1000, spent_amount: 1500 }),
+  it('scales each month to the highest month and splits it by category', () => {
+    const c = render({ months: months() });
+    const [october, november] = c.chart();
+    expect(october.barWidth).toBe(50);
+    expect(november.barWidth).toBe(100);
+    expect(october.parts.map((p) => [p.name, p.width])).toEqual([
+      ['Structure', 60],
+      ['Interior', 40],
     ]);
-    const row = c.rows()[0];
-
-    expect(c.budgetMarkPercent(row)).toBe(66.66666666666666);
-    expect(c.fillPercent(row)).toBe(66.66666666666666);
-    expect(c.categoryOverPercent(row)).toBe(33.33333333333333);
+    expect(november.parts.find((p) => p.key === 'other')?.amount).toBe(200);
+    expect(october.description).toBe('Oct 2026, ₦10: Structure ₦6, Interior ₦4');
   });
 
-  it('omits the budget mark without a budget', () => {
-    const c = render(summary(0, 500), [category({ id: 's1', spent_amount: 500 })]);
-    const row = c.rows()[0];
-
-    expect(c.budgetMarkPercent(row)).toBeNull();
-    expect(c.fillPercent(row)).toBe(100);
-    expect(c.categoryOverPercent(row)).toBe(0);
-  });
-
-  it('tints a category consistently', () => {
-    const c = render(summary(1000, 500), [category({ id: 's1', budgeted_amount: 1000 })]);
-    const row = c.rows()[0];
-
-    expect(c.tint(row)).toBe(c.tint(row));
-    expect(c.tint(row)).toMatch(/^var[(]--tint-[1-5][)]$/);
-    expect(c.tintEdge(row)).not.toBe(c.tint(row));
-  });
-
-  it('emits openCategory with the category id', () => {
-    const c = render(summary(1000, 500), [category({ id: 's1', budgeted_amount: 1000 })]);
-    const emitted: string[] = [];
-    c.openCategory.subscribe((id: string) => emitted.push(id));
-
-    c.openCategory.emit('s1');
-
-    expect(emitted).toEqual(['s1']);
+  it('ignores monthly totals for another project', () => {
+    const c = render({ months: months('other') });
+    expect(c.chart()).toEqual([]);
+    expect(text()).toContain('No expenses yet.');
   });
 });

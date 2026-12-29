@@ -1,29 +1,106 @@
-<div class="changes">
-  @for (change of list().rows; track change.id) {
-    <div class="change">
-      <div class="head">
-        <span class="t-body">{{ action(change) }}</span>
-        @if (showsRecord()) {
-          <span class="t-small">{{ record(change) }}</span>
+@if (showsRecord()) {
+  <div class="feed">
+    <div class="feed-bar">
+      <div class="kinds" role="group" aria-label="Record type">
+        @for (option of kinds; track option.key) {
+          <button
+            type="button"
+            class="chip"
+            [attr.aria-pressed]="option.key === kind()"
+            (click)="kind.set(option.key)"
+          >
+            {{ option.label }}
+          </button>
         }
-        <span class="t-small muted">{{ who(change) }} &middot; {{ when(change) }}</span>
       </div>
-      @for (line of lines(change); track line.label) {
-        <div class="line t-small">
-          <span class="label muted">{{ line.label }}</span>
-          <span class="value t-mono">{{ valueText(line) }}</span>
-        </div>
-      }
+      <span class="sub">Every save, edit, archive, delete and import is recorded</span>
     </div>
-  }
-  @if (list().loading) {
-    <p class="t-small muted">Loading change history…</p>
-  } @else if (status() === 'error') {
-    <p class="t-small muted">Could not load the change history.</p>
-  } @else if (status() === 'ready' && list().rows.length === 0) {
-    <p class="t-small muted">No changes recorded.</p>
-  }
-  @if (hasMore() && !list().loading) {
-    <button type="button" class="link-action t-mono" (click)="loadMore()">Show More</button>
-  }
-</div>
+
+    @for (day of days(); track day.key) {
+      <section class="card day" [attr.aria-label]="day.label">
+        <h2 class="day-head">{{ day.label }}</h2>
+        <ul class="entries">
+          @for (change of day.changes; track change.id) {
+            <li class="change">
+              <span [class]="'dot ' + tone(change)" aria-hidden="true"></span>
+              <span class="what">
+                <span class="headline">
+                  <strong>{{ headline(change) }}</strong>
+                  @if (phrase(change)) {
+                    {{ phrase(change) }}
+                  }
+                  @if (subjectLand(change); as land) {
+                    <a [routerLink]="['/lands', land.id]">{{ land.name }}</a>
+                  } @else {
+                    {{ subject(change) }}
+                  }
+                </span>
+                @for (detail of details(change); track $index) {
+                  <span class="sub detail">{{ detail }}</span>
+                }
+              </span>
+              <span class="when">
+                <span class="sub num">{{ time(change) }}</span>
+                @if (feedWho(change); as who) {
+                  <span class="sub who">{{ who }}</span>
+                }
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (list().loading) {
+      <p class="sub" role="status">Loading change history…</p>
+    } @else if (status() === 'error') {
+      <p class="banner warn" role="alert">Could not load the change history.</p>
+    } @else if (status() === 'ready' && list().rows.length === 0) {
+      <div class="card empty">
+        <span class="t-body">No changes recorded.</span>
+        <span class="sub">
+          Saves, edits, archives, deletes and imports in this project appear here.
+        </span>
+      </div>
+    } @else if (status() === 'ready' && shown().length === 0) {
+      <div class="card empty">
+        <span class="t-body">
+          No changes under {{ kindLabel() }}{{ hasMore() ? ' in the changes loaded so far' : '' }}.
+        </span>
+      </div>
+    }
+
+    @if (hasMore() && !list().loading) {
+      <div class="more">
+        <button type="button" class="btn2" (click)="loadMore()">Show Older Changes</button>
+      </div>
+    }
+  </div>
+} @else {
+  <div class="changes">
+    @for (change of list().rows; track change.id) {
+      <div class="change">
+        <div class="head">
+          <span class="t-body action">{{ action(change) }}</span>
+          <span class="sub">{{ who(change) }} &middot; {{ when(change) }}</span>
+        </div>
+        @for (line of lines(change); track line.label) {
+          <div class="line sub">
+            <span class="label">{{ line.label }}</span>
+            <span class="value num">{{ valueText(line) }}</span>
+          </div>
+        }
+      </div>
+    }
+    @if (list().loading) {
+      <p class="sub" role="status">Loading change history…</p>
+    } @else if (status() === 'error') {
+      <p class="sub" role="alert">Could not load the change history.</p>
+    } @else if (status() === 'ready' && list().rows.length === 0) {
+      <p class="sub">No changes recorded.</p>
+    }
+    @if (hasMore() && !list().loading) {
+      <button type="button" class="link show-more" (click)="loadMore()">Show More</button>
+    }
+  </div>
+}

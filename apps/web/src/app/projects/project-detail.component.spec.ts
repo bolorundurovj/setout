@@ -3,11 +3,14 @@ import { Title } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import type { ProjectRead } from '@setout/api-client';
 import { BudgetService } from '../budget/budget.service';
+import { AgreementService } from '../agreements/agreement.service';
+import { DeliveryService } from '../deliveries/delivery.service';
 import { ExpenseService } from '../expenses/expense.service';
 import { ItemService } from '../items/item.service';
 import { PersonService } from '../people/person.service';
 import { ToastService } from '../toast.service';
 import { VendorService } from '../vendors/vendor.service';
+import { ProjectCountsService, type ProjectCounts } from './project-counts.service';
 import { ProjectDetailComponent } from './project-detail.component';
 import { ProjectService } from './project.service';
 
@@ -27,11 +30,23 @@ const project: ProjectRead = {
   archived_at: null,
 };
 
+// Other tabs read more of each service than these tests need; missing members return null.
+function lenient<T extends object>(stub: T): T {
+  return new Proxy(stub, {
+    get: (target, key) =>
+      key in target ? target[key as keyof T] : typeof key === 'string' ? () => null : undefined,
+  });
+}
+
 describe('ProjectDetailComponent', () => {
   let fixture: ComponentFixture<ProjectDetailComponent>;
+  let counts: ProjectCounts;
+  let countLoads: string[];
 
   function render(tab?: string) {
-    const projects = { get: async () => project, error: () => null };
+    counts = { expenses: 16, commitments: 3 };
+    countLoads = [];
+    const projects = { get: async () => project, error: () => null, currencies: () => [] };
     const expenses = {
       expenses: () => [],
       summary: () => null,
@@ -54,8 +69,12 @@ describe('ProjectDetailComponent', () => {
       loadForCategory: async () => undefined,
       add: async () => null,
       archive: async () => undefined,
+      markSaved: () => undefined,
+      resetMonthGroups: () => undefined,
+      totalAmount: () => 0,
     };
     const budget = {
+      budget: () => null,
       categories: () => [],
       items: () => ({}),
       presetNames: () => [],
@@ -75,6 +94,9 @@ describe('ProjectDetailComponent', () => {
       people: () => [],
       choices: () => [],
       loadChoices: async () => undefined,
+      choicesHasMore: () => false,
+      choicesLoading: () => false,
+      loadMoreChoices: async () => undefined,
       total: () => 0,
       page: () => 1,
       status: () => 'ready',
@@ -88,18 +110,60 @@ describe('ProjectDetailComponent', () => {
       expenseSummary: async () => null,
     };
 
+    const agreements = {
+      agreements: () => [],
+      agreementExpenses: () => ({}),
+      agreementTotal: () => 0,
+      advances: () => [],
+      advanceTotal: () => 0,
+      balancesTotal: () => 0,
+      balances: () => [],
+      status: () => 'ready',
+      balancesStatus: () => 'ready',
+      load: async () => undefined,
+      loadBalances: async () => undefined,
+      loadAgreementExpenses: async () => undefined,
+      loadAll: async () => undefined,
+      error: () => null,
+      saving: () => false,
+      hasMore: () => false,
+      advancePage: () => 1,
+      loadAdvances: async () => undefined,
+    };
+    const deliveries = {
+      outstanding: () => ({ rows: [], total: 0, outstandingAmount: 0 }),
+      outstandingStatus: () => 'ready',
+      loadOutstanding: async () => undefined,
+      received: () => ({ rows: [], total: 0, outstandingAmount: 0 }),
+      receivedStatus: () => 'ready',
+      loadReceived: async () => undefined,
+      error: () => null,
+      saving: () => false,
+    };
+
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [ProjectDetailComponent],
       providers: [
         provideRouter([]),
-        { provide: ProjectService, useValue: projects },
-        { provide: ExpenseService, useValue: expenses },
-        { provide: BudgetService, useValue: budget },
-        { provide: ItemService, useValue: emptyList },
-        { provide: VendorService, useValue: emptyList },
-        { provide: PersonService, useValue: emptyList },
+        { provide: ProjectService, useValue: lenient(projects) },
+        { provide: ExpenseService, useValue: lenient(expenses) },
+        { provide: BudgetService, useValue: lenient(budget) },
+        { provide: ItemService, useValue: lenient(emptyList) },
+        { provide: VendorService, useValue: lenient(emptyList) },
+        { provide: PersonService, useValue: lenient(emptyList) },
         { provide: ToastService, useValue: { show: () => undefined } },
+        { provide: AgreementService, useValue: lenient(agreements) },
+        { provide: DeliveryService, useValue: lenient(deliveries) },
+        {
+          provide: ProjectCountsService,
+          useValue: {
+            load: async (id: string) => {
+              countLoads.push(id);
+              return counts;
+            },
+          },
+        },
       ],
     });
     fixture = TestBed.createComponent(ProjectDetailComponent);
@@ -117,6 +181,8 @@ describe('ProjectDetailComponent', () => {
     fixture.componentRef.setInput('vendor', 'v1');
     fixture.componentRef.setInput('from', '2026-03-01');
     fixture.componentRef.setInput('sort', 'largest');
+    fixture.componentRef.setInput('category', 'c1');
+    fixture.componentRef.setInput('uncategorised', '1');
     fixture.detectChanges();
 
     expect(component.expenseFilters()).toEqual({
@@ -127,6 +193,8 @@ describe('ProjectDetailComponent', () => {
       from: '2026-03-01',
       to: '',
       sort: 'largest',
+      categoryId: 'c1',
+      uncategorisedOnly: true,
     });
   });
 
@@ -135,8 +203,8 @@ describe('ProjectDetailComponent', () => {
     expect(component.expenseFilters().sort).toBe('recent');
   });
 
-  it('opens the dashboard tab by default', () => {
-    expect(render().activeTab()).toBe('dashboard');
+  it('opens the overview tab by default', () => {
+    expect(render().activeTab()).toBe('overview');
   });
 
   it('opens the tab named in the URL', () => {
@@ -145,16 +213,21 @@ describe('ProjectDetailComponent', () => {
 
   it('opens the renamed tab for links that use an old tab key', () => {
     expect(render('expense').activeTab()).toBe('expenses');
-    expect(render('table').activeTab()).toBe('compare');
+    expect(render('table').activeTab()).toBe('overview');
     expect(render('psettings').activeTab()).toBe('settings');
+    expect(render('dashboard').activeTab()).toBe('overview');
+    expect(render('compare').activeTab()).toBe('overview');
+    expect(render('months').activeTab()).toBe('expenses');
+    expect(render('agreements').activeTab()).toBe('commitments');
+    expect(render('changes').activeTab()).toBe('activity');
   });
 
-  it('opens the deliveries tab', () => {
-    expect(render('deliveries').activeTab()).toBe('deliveries');
+  it('opens the commitments tab for the old deliveries key', () => {
+    expect(render('deliveries').activeTab()).toBe('commitments');
   });
 
-  it('falls back to the dashboard tab for an unknown tab name', () => {
-    expect(render('nonsense').activeTab()).toBe('dashboard');
+  it('falls back to the overview tab for an unknown tab name', () => {
+    expect(render('nonsense').activeTab()).toBe('overview');
   });
 
   it('includes the expenses tab', () => {
@@ -166,6 +239,35 @@ describe('ProjectDetailComponent', () => {
     expect(render('expenses').activeTabName()).toBe('Expenses');
   });
 
+  it('titles the Settings tab Project Settings', () => {
+    const component = render('settings');
+    expect(component.activeTabName()).toBe('Settings');
+    expect(component.activeHeading()).toBe('Project Settings');
+  });
+
+  it('shows the expense and commitment counts beside their tabs, outside the tab names', async () => {
+    const component = render();
+    await component.load();
+    await component.loadCounts();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const tab = (key: string) => element.querySelector<HTMLElement>(`#project-${key}-tab`);
+
+    expect(countLoads).toContain('p1');
+    expect(tab('expenses')?.querySelector('.count')?.textContent?.trim()).toBe('16');
+    expect(tab('commitments')?.querySelector('.count')?.textContent?.trim()).toBe('3');
+    expect(tab('expenses')?.querySelector('.count')?.getAttribute('aria-hidden')).toBe('true');
+    expect(tab('budget')?.querySelector('.count')).toBeNull();
+  });
+
+  it('leaves out a count of zero or one that failed to load', async () => {
+    const component = render();
+    counts = { expenses: 0, commitments: null };
+    await component.loadCounts();
+    expect(component.tabCount('expenses')).toBeNull();
+    expect(component.tabCount('commitments')).toBeNull();
+  });
+
   async function body(tab?: string): Promise<HTMLElement> {
     const component = render(tab);
     await component.load();
@@ -174,14 +276,22 @@ describe('ProjectDetailComponent', () => {
   }
 
   it('renders only the open tab', async () => {
-    const months = await body('months');
-    expect(months.querySelectorAll('.page > *').length).toBe(1);
-    expect(months.querySelector('app-months')).toBeTruthy();
-    expect(months.querySelector('app-project-dashboard')).toBeNull();
+    const budget = await body('budget');
+    expect(budget.querySelectorAll('.page > *').length).toBe(1);
+    expect(budget.querySelector('app-budget')).toBeTruthy();
+    expect(budget.querySelector('app-project-dashboard')).toBeNull();
+    expect(budget.querySelector('app-project-summary')).toBeNull();
 
-    const dashboard = await body();
-    expect(dashboard.querySelectorAll('.page > *').length).toBe(1);
-    expect(dashboard.querySelector('app-project-dashboard')).toBeTruthy();
+    const overview = await body();
+    expect(overview.querySelectorAll('.page > *').length).toBe(1);
+    expect(overview.querySelector('app-project-dashboard')).toBeTruthy();
+  });
+
+  it('shows the budget summary above the tabs on the Overview tab only', async () => {
+    const overview = await body();
+    const summary = overview.querySelector('.project-head app-project-summary');
+    expect(summary).toBeTruthy();
+    expect(summary?.nextElementSibling?.getAttribute('role')).toBe('tablist');
   });
 
   it('links the open tab to its panel and keeps only it in the tab order', async () => {
@@ -220,14 +330,14 @@ describe('ProjectDetailComponent', () => {
       return true;
     };
 
-    component.selectTab('compare');
+    component.selectTab('budget');
 
-    expect(component.activeTab()).toBe('compare');
-    expect(navigations[0]).toEqual(['/projects', 'p1', 'compare']);
+    expect(component.activeTab()).toBe('budget');
+    expect(navigations[0]).toEqual(['/projects', 'p1', 'budget']);
   });
 
-  it('navigates to the dashboard tab path explicitly', () => {
-    const component = render('compare');
+  it('navigates to the overview tab path explicitly', () => {
+    const component = render('budget');
     const router = TestBed.inject(Router);
     const navigations: unknown[][] = [];
     router.navigate = async (commands: unknown[]) => {
@@ -235,19 +345,17 @@ describe('ProjectDetailComponent', () => {
       return true;
     };
 
-    component.selectTab('dashboard');
+    component.selectTab('overview');
 
-    expect(navigations[0]).toEqual(['/projects', 'p1', 'dashboard']);
+    expect(navigations[0]).toEqual(['/projects', 'p1', 'overview']);
   });
 
   it('shows the project and open tab in the page title', async () => {
-    const component = render('compare');
+    const component = render('budget');
     await component.load();
     fixture.detectChanges();
 
-    expect(TestBed.inject(Title).getTitle()).toBe(
-      'Jacaranda Close, Ewuru · Budget vs Spent · Setout',
-    );
+    expect(TestBed.inject(Title).getTitle()).toBe('Jacaranda Close, Ewuru · Budget · Setout');
   });
 
   it('updates the page title when the tab changes', async () => {
@@ -255,28 +363,12 @@ describe('ProjectDetailComponent', () => {
     await component.load();
     fixture.detectChanges();
     const title = TestBed.inject(Title);
-    expect(title.getTitle()).toBe('Jacaranda Close, Ewuru · Dashboard · Setout');
+    expect(title.getTitle()).toBe('Jacaranda Close, Ewuru · Overview · Setout');
 
     // Stub navigate so only the title effect runs.
     TestBed.inject(Router).navigate = async () => true;
-    component.selectTab('agreements');
+    component.selectTab('commitments');
     fixture.detectChanges();
-    expect(title.getTitle()).toBe('Jacaranda Close, Ewuru · Agreements and Advances · Setout');
-  });
-
-  it('opens the selected category in the Budget vs Spent tab', () => {
-    const component = render();
-    const router = TestBed.inject(Router);
-    const navigations: unknown[][] = [];
-    router.navigate = async (commands: unknown[], extras?: unknown) => {
-      navigations.push([commands, extras]);
-      return true;
-    };
-
-    component.openCategory('s1');
-
-    expect(component.activeTab()).toBe('compare');
-    expect(navigations[0][0]).toEqual(['/projects', 'p1', 'compare']);
-    expect(navigations[0][1]).toEqual({ queryParams: { category: 's1' } });
+    expect(title.getTitle()).toBe('Jacaranda Close, Ewuru · Commitments · Setout');
   });
 });

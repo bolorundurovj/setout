@@ -1,286 +1,350 @@
-<div class="settings">
-  <div class="intro">
-    <h2 class="t-heading">Project Settings</h2>
-    <p class="prose">
-      Settings for {{ project().name }} only. Each project has one currency, and amounts are never
-      converted between projects.
-    </p>
-  </div>
+@if (archived()) {
+  <p class="banner warn" role="status">
+    <strong>This project is archived</strong>
+    Restore it under Project Status to make changes.
+  </p>
+}
 
-  <section class="card block">
-    <span class="t-micro">This project</span>
-
-    <div class="fields">
+<div class="split">
+  <div class="main-col stack">
+    <section class="card details" aria-labelledby="settings-details">
+      <h2 id="settings-details" class="h2">Details</h2>
       <label class="field">
-        <span class="t-micro">Name</span>
+        Project Name
         <input
-          class="input-field"
+          class="in"
           type="text"
           autocomplete="off"
+          [disabled]="archived()"
           [value]="name()"
           (input)="name.set(inputValue($event))"
         />
       </label>
 
-      <label class="field">
-        <span class="t-micro">Status</span>
-        <select class="input-field" [value]="status()" (change)="setStatus($event)">
-          @for (choice of statuses; track choice.value) {
-            <option [value]="choice.value">{{ choice.name }}</option>
-          }
-        </select>
-      </label>
-    </div>
-
-    <div class="field">
-      <span class="t-micro">Land</span>
-      <app-chip-group
-        label="Land"
-        [chips]="landChips()"
-        [value]="landId()"
-        [serverFilter]="true"
-        [total]="lands.choicesTotal()"
-        [hasMore]="lands.choicesHasMore()"
-        [loading]="lands.choicesLoading()"
-        (valueChange)="landId.set($event)"
-        (searchChange)="lands.loadChoices($event)"
-        (loadMore)="lands.loadMoreChoices()"
-      />
-      <span class="t-small">
-        The land this project is built on. One land record can have more than one project.
-      </span>
-    </div>
-
-    <label class="field">
-      <span class="t-micro">Notes</span>
-      <input
-        class="input-field"
-        type="text"
-        autocomplete="off"
-        placeholder="Optional notes"
-        [value]="notes()"
-        (input)="notes.set(inputValue($event))"
-      />
-    </label>
-
-    <div class="actions">
-      <app-button [disabled]="!canSave()" [loading]="saving()" (pressed)="save()">
-        Save Changes
-      </app-button>
-      @if (dirty()) {
-        <span class="t-small unsaved">Unsaved changes.</span>
-      }
-    </div>
-  </section>
-
-  <section class="card block">
-    <div class="block-head">
-      <span class="t-micro">Currency</span>
-      <span class="t-mono aside">This project only</span>
-    </div>
-
-    <div class="facts">
-      <div class="fact">
-        <span class="t-micro">Currency</span>
-        <span class="fact-value t-mono">{{ project().currency_code }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Symbol</span>
-        <span class="fact-value t-mono">{{ currencyFormat().symbol }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Position</span>
-        <span class="fact-value t-mono">{{ currencyFormat().position }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Decimals</span>
-        <span class="fact-value t-mono">{{ currencyFormat().decimals }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Separators</span>
-        <span class="fact-value t-mono">{{ currencyFormat().separators }}</span>
-      </div>
-    </div>
-
-    <div class="preview">
-      <span class="t-small">Example amount in this project's format</span>
-      <span class="preview-figure t-mono">{{ preview() }}</span>
-    </div>
-
-    <p class="t-small note">
-      The currency is set when the project is created and cannot be changed. Amounts are stored in
-      minor units, so changing the currency would relabel existing amounts without converting them.
-      To use a different currency, create a new project.
-    </p>
-  </section>
-
-  <section class="card block">
-    <div class="block-head">
-      <span class="t-micro">Categories</span>
-      <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-        {{ archivedLabel() }}
-      </app-toggle>
-    </div>
-
-    @if (budget.categories().length === 0) {
-      @if (budget.status() === 'ready') {
-        <p class="t-small note">No categories yet. Create them on the Budget tab.</p>
-      } @else if (budget.status() === 'error') {
-        <p class="banner warn t-small">Could not load the budget.</p>
-      } @else {
-        <p class="t-small muted">Loading categories…</p>
-      }
-    } @else {
-      <div class="categories">
-        @for (category of budget.categories(); track category.id) {
-          <div
-            class="category"
-            [class.child]="category.parent_id"
-            [class.archived]="category.archived_at"
+      <div class="pair">
+        <div class="field">
+          <label for="settings-currency">Currency</label>
+          <select
+            id="settings-currency"
+            class="in"
+            disabled
+            aria-describedby="settings-currency-hint"
           >
-            @if (category.archived_at) {
-              <span class="swatch" [class]="tint(category)"></span>
-              <span class="category-name">{{ category.name }}</span>
-              <span class="category-count t-mono">archived</span>
-              @if (pendingDelete() === category.id) {
-                @if (deleteError(); as message) {
-                  <span role="alert">{{ message }}</span>
-                }
-                <span class="confirm-inline">
-                  <input
-                    appDeleteConfirm
-                    class="input-field delete-input"
-                    [value]="deleteConfirmationText()"
-                    (input)="deleteConfirmationText.set(inputValue($event))"
-                  />
-                  <button
-                    type="button"
-                    class="link-action archive-action"
-                    [disabled]="!canConfirmDelete()"
-                    (click)="deletePermanently(category)"
-                  >
-                    Delete
-                  </button>
-                  <button type="button" class="link-action" (click)="cancelDelete()">Cancel</button>
-                </span>
-              } @else {
-                <button
-                  type="button"
-                  class="link-action"
-                  [attr.aria-label]="'Restore ' + category.name"
-                  (click)="restore(category)"
-                >
-                  Restore
-                </button>
-                <button
-                  type="button"
-                  class="link-action archive-action"
-                  [attr.aria-label]="'Delete ' + category.name"
-                  (click)="requestDelete(category.id)"
-                >
-                  Delete
-                </button>
-              }
-            } @else if (renaming() === category.id) {
-              <input
-                class="input-field rename"
-                type="text"
-                autocomplete="off"
-                [attr.aria-label]="'Rename ' + category.name"
-                [value]="newName()"
-                (input)="newName.set(inputValue($event))"
-                (keyup.enter)="rename(category)"
-                (keyup.escape)="cancelRename()"
-              />
-              <button type="button" class="link-action" (click)="rename(category)">Save</button>
-              <button type="button" class="link-action" (click)="cancelRename()">Cancel</button>
-            } @else if (archiving() === category.id) {
-              <span class="swatch" [class]="tint(category)"></span>
-              <span class="category-name">{{ category.name }}</span>
-              <span class="t-small confirm">Archive this category?</span>
-              <button type="button" class="link-action archive-action" (click)="archive(category)">
-                Yes, Archive
-              </button>
-              <button type="button" class="link-action" (click)="cancelArchive()">Cancel</button>
-            } @else {
-              <span class="swatch" [class]="tint(category)"></span>
-              <span class="category-name">{{ category.name }}</span>
-              <span class="category-count t-mono">{{ countLabel(category) }}</span>
-              <button
-                type="button"
-                class="link-action"
-                [attr.aria-label]="'Rename ' + category.name"
-                (click)="startRename(category)"
-              >
-                Rename
-              </button>
-              @if (canArchive(category)) {
-                <button
-                  type="button"
-                  class="link-action archive-action"
-                  [attr.aria-label]="'Archive ' + category.name"
-                  (click)="confirmArchive(category)"
-                >
-                  Archive
-                </button>
-              }
-            }
-          </div>
+            <option>{{ currencyName() }}</option>
+          </select>
+          <span id="settings-currency-hint" class="sub hint">
+            Set when the project was created
+          </span>
+        </div>
+        <div class="field">
+          <span>Land Record</span>
+          @if (archived()) {
+            <select class="in" disabled aria-label="Land Record">
+              <option>{{ project().land_name ?? 'No land record' }}</option>
+            </select>
+          } @else {
+            <app-option-picker
+              label="Land Record"
+              [options]="landOptions()"
+              [value]="landId()"
+              [selectedOption]="selectedLand()"
+              [serverFilter]="true"
+              [total]="lands.choicesTotal()"
+              [hasMore]="lands.choicesHasMore()"
+              [loading]="lands.choicesLoading()"
+              (valueChange)="landId.set($event)"
+              (searchChange)="lands.loadChoices($event)"
+              (loadMore)="lands.loadMoreChoices()"
+            />
+          }
+        </div>
+      </div>
+
+      <label class="field">
+        Notes
+        <textarea
+          class="in"
+          rows="3"
+          placeholder="Optional notes"
+          [disabled]="archived()"
+          [value]="notes()"
+          (input)="notes.set(inputValue($event))"
+        ></textarea>
+      </label>
+
+      <div class="actions">
+        <app-button [disabled]="!canSave()" [loading]="saving()" (pressed)="save()">
+          Save Changes
+        </app-button>
+        @if (dirty()) {
+          <span class="sub unsaved">Unsaved changes.</span>
+        } @else {
+          <span class="sub">Saved changes appear in Activity</span>
         }
       </div>
+    </section>
 
-      @if (lastArchived(); as archived) {
-        <p class="t-small note">
-          {{ archived.name }} was archived.
-          <button type="button" class="link-action" (click)="restoreLastArchived()">Restore</button>
-        </p>
+    <section class="card list categories-card" aria-labelledby="settings-categories">
+      <div class="card-head">
+        <span class="head-text">
+          <h2 id="settings-categories" class="h2">Categories</h2>
+          <span class="sub">
+            Amounts are set on the
+            <a [routerLink]="['/projects', project().id, 'budget']">Budget</a> tab
+          </span>
+        </span>
+        <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
+          Show Archived
+        </app-toggle>
+      </div>
+
+      @if (budget.categories().length === 0) {
+        <div class="card-row">
+          @if (budget.status() === 'ready') {
+            <span class="sub">No categories yet. Create them on the Budget tab.</span>
+          } @else if (budget.status() === 'error') {
+            <span class="banner warn" role="alert">Could not load the budget.</span>
+          } @else {
+            <span class="sub" role="status">Loading categories…</span>
+          }
+        </div>
+      } @else {
+        <ul class="categories">
+          @for (category of budget.categories(); track category.id) {
+            <li
+              class="card-row category"
+              [class.child]="category.parent_id"
+              [class.archived]="category.archived_at"
+            >
+              @if (renaming() === category.id) {
+                <input
+                  class="in rename"
+                  type="text"
+                  autocomplete="off"
+                  [attr.aria-label]="'Rename ' + category.name"
+                  [value]="newName()"
+                  (input)="newName.set(inputValue($event))"
+                  (keyup.enter)="rename(category)"
+                  (keyup.escape)="cancelRename()"
+                />
+                <button type="button" class="link" (click)="rename(category)">Save</button>
+                <button type="button" class="link quiet" (click)="cancelRename()">Cancel</button>
+              } @else {
+                <span class="category-name">{{ category.name }}</span>
+                @if (category.archived_at) {
+                  <span class="tag">Archived</span>
+                  @if (pendingDelete() === category.id) {
+                    @if (deleteError(); as message) {
+                      <span class="field-error" role="alert">{{ message }}</span>
+                    }
+                    <span class="confirm-inline">
+                      <input
+                        appDeleteConfirm
+                        class="in delete-input"
+                        [value]="deleteConfirmationText()"
+                        (input)="deleteConfirmationText.set(inputValue($event))"
+                      />
+                      <button
+                        type="button"
+                        class="link danger"
+                        [disabled]="!canConfirmDelete()"
+                        (click)="deletePermanently(category)"
+                      >
+                        Delete
+                      </button>
+                      <button type="button" class="link quiet" (click)="cancelDelete()">
+                        Cancel
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="link"
+                      [attr.aria-label]="'Restore ' + category.name"
+                      (click)="restore(category)"
+                    >
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      class="link danger"
+                      [attr.aria-label]="'Delete ' + category.name"
+                      (click)="requestDelete(category.id)"
+                    >
+                      Delete
+                    </button>
+                  }
+                } @else {
+                  <button
+                    type="button"
+                    class="link"
+                    [attr.aria-label]="'Rename ' + category.name"
+                    (click)="startRename(category)"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    class="link quiet"
+                    [attr.aria-label]="'Archive ' + category.name"
+                    [attr.aria-disabled]="canArchive(category) ? null : 'true'"
+                    (click)="archive(category)"
+                  >
+                    Archive
+                  </button>
+                }
+              }
+            </li>
+          }
+        </ul>
       }
+    </section>
 
-      <p class="t-small note">A category with expenses cannot be archived, only renamed.</p>
-    }
-  </section>
+    <section class="card" aria-labelledby="settings-attachments">
+      <div class="card-pad stack">
+        <h2 id="settings-attachments" class="h2">Attachments</h2>
+        <app-attachments [parent]="attachmentParent()" />
+        <p class="sub note">
+          Images and PDFs that belong to {{ project().name }} as a whole, such as a building permit.
+          Attach a receipt to its expense, and a signed contract to its agreement.
+        </p>
+      </div>
+    </section>
+  </div>
 
-  <section class="card block">
-    <span class="t-micro">Attachments</span>
+  <div class="side-col stack">
+    <section class="card exports" aria-labelledby="settings-export">
+      <div class="exports-head">
+        <h2 id="settings-export" class="h2">Export</h2>
+        <span class="sub">Also available from Export in the header</span>
+      </div>
+      <ul class="export-list">
+        @for (option of exportOptions; track option.kind) {
+          <li class="export">
+            <span class="row-text">
+              <span class="row-title" [id]="'settings-export-' + option.kind">{{
+                option.label
+              }}</span>
+              <span class="sub">{{ option.detail }}</span>
+            </span>
+            <button
+              type="button"
+              class="btn2 sm"
+              [attr.aria-describedby]="'settings-export-' + option.kind"
+              (click)="download(option.kind)"
+            >
+              Download {{ option.extension }}
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
 
-    <app-attachments [parent]="attachmentParent()" />
+    <section class="card side import" aria-labelledby="settings-import">
+      <h2 id="settings-import" class="h2">Import</h2>
+      <p class="sub note">
+        Add categories, budget items and expenses from a spreadsheet. You review everything before
+        it is saved.
+      </p>
+      <div class="row-actions">
+        <button type="button" class="btn2 sm" (click)="importWorkbook()">
+          <app-icon name="upload" />
+          Import Spreadsheet
+        </button>
+        <a class="link" [href]="sampleUrl()">Download Sample Workbook</a>
+      </div>
+    </section>
 
-    <p class="t-small note">
-      Images and PDFs that belong to {{ project().name }} as a whole, such as a building permit.
-      Attach a receipt to its expense, and a signed contract to its agreement.
-    </p>
-  </section>
+    <section class="card side" aria-labelledby="settings-status">
+      <h2 id="settings-status" class="h2">Project Status</h2>
+      <div class="field">
+        <label for="settings-status-select">Status</label>
+        <select
+          id="settings-status-select"
+          class="in"
+          aria-describedby="settings-status-hint"
+          [disabled]="archived() || savingStatus()"
+          [value]="status()"
+          (change)="setStatus($event)"
+        >
+          @for (choice of statuses; track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === status()">
+              {{ choice.name }}
+            </option>
+          }
+        </select>
+        <span id="settings-status-hint" class="sub hint">
+          Filters on the Projects list use this status
+        </span>
+      </div>
 
-  <section class="card block">
-    <span class="t-micro">Workbook</span>
-
-    <div class="actions">
-      <app-button variant="secondary" (pressed)="importWorkbook()">Import Spreadsheet</app-button>
-      <app-button variant="secondary" (pressed)="exportWorkbook()">Export Workbook</app-button>
-      <app-button variant="secondary" (pressed)="exportCsv('budget')"
-        >Export Budget (CSV)</app-button
-      >
-      <app-button variant="secondary" (pressed)="exportCsv('expenses')"
-        >Export Expenses (CSV)</app-button
-      >
-      <app-button variant="secondary" (pressed)="exportReport()">Export Report (PDF)</app-button>
-    </div>
-
-    <p class="t-small note">
-      Import adds a whole workbook to {{ project().name }}. Rows that match existing expenses by
-      date, amount and description are skipped, so importing the same workbook twice does not
-      duplicate expenses.
-    </p>
-
-    <p class="t-small note">
-      Export creates a workbook of {{ project().name }} in the import format, so it can be imported
-      into Setout again. Attachments are listed by file name and are not included.
-    </p>
-
-    <p class="t-small note">
-      The budget and expenses CSVs are single sheets in the same import format. The report is a PDF
-      of the totals, budget by category and cost type, expenses by month, agreements, advances and
-      outstanding deliveries.
-    </p>
-  </section>
+      @if (archived()) {
+        <div class="danger-row">
+          <span class="row-text">
+            <span class="row-title">Restore Project</span>
+            <span class="sub">Back on the Projects list with its records</span>
+          </span>
+          <button type="button" class="btn2 sm" (click)="restoreProject()">Restore</button>
+        </div>
+        <div class="danger-row">
+          @if (projectAction() === 'delete') {
+            <span class="row-text">
+              <span class="row-title danger">Type DELETE to confirm</span>
+              <span class="sub">Every expense, budget item and attachment is removed</span>
+            </span>
+            <span class="confirm-inline">
+              <input
+                appDeleteConfirm
+                class="in delete-input"
+                [value]="projectDeleteText()"
+                (input)="projectDeleteText.set(inputValue($event))"
+              />
+              <button
+                type="button"
+                class="btn-danger sm"
+                [disabled]="!canDeleteProject()"
+                (click)="deleteProject()"
+              >
+                Delete
+              </button>
+              <button type="button" class="btn2 sm" (click)="cancelProjectAction()">Cancel</button>
+            </span>
+          } @else {
+            <span class="row-text">
+              <span class="row-title">Delete Permanently</span>
+              <span class="sub">Removes the project and everything in it for good</span>
+            </span>
+            <button type="button" class="btn-danger sm" (click)="requestProjectAction('delete')">
+              Delete
+            </button>
+          }
+        </div>
+      } @else if (project().status === 'closed') {
+        <div class="danger-row">
+          <span class="row-text">
+            <span class="row-title">Reopen Project</span>
+            <span class="sub">Sets the status back to Active</span>
+          </span>
+          <button type="button" class="btn2 sm" (click)="reopen()">Reopen</button>
+        </div>
+        <div class="danger-row">
+          <span class="row-text">
+            <span class="row-title">Archive Project</span>
+            <span class="sub">Hidden from lists; restore it at any time</span>
+          </span>
+          <button type="button" class="btn2 sm danger-text" (click)="archiveProject()">
+            Archive
+          </button>
+        </div>
+      } @else {
+        <div class="danger-row">
+          <span class="row-text">
+            <span class="row-title">Archive Project</span>
+            <span class="sub">Set the status to Closed before archiving</span>
+          </span>
+          <button type="button" class="btn2 sm danger-text" disabled>Archive</button>
+        </div>
+      }
+    </section>
+  </div>
 </div>

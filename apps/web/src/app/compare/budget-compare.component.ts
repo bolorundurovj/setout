@@ -8,16 +8,15 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import type { ExpenseRead, ProjectRead } from '@setout/api-client';
+import { Router, RouterLink } from '@angular/router';
+import type { CategoryRead, ExpenseRead, ProjectRead } from '@setout/api-client';
 import { BudgetService } from '../budget/budget.service';
-import { formatAmount, formatMoney, formatNumber } from '../budget/money';
+import { formatMoney, formatNumber } from '../budget/money';
 import { formatDay } from '../shared/dates';
 import { ExpenseService, UNCATEGORISED, type ExpensePage } from '../expenses/expense.service';
-import { currencySymbol } from '../ui/currency-pill.component';
 import { PaginationComponent } from '../ui/pagination.component';
 import type { RequestStatus } from '../ui/request-status';
-import { tintFor } from '../ui/tints';
-import { Router } from '@angular/router';
+import { symbolAmount, usedPercent, usedTone } from './amounts';
 
 /** A category row, or the row for expenses without a category. */
 export interface CompareRow {
@@ -27,52 +26,77 @@ export interface CompareRow {
   spent: number;
   count: number;
   isUncategorised: boolean;
+  isSubcategory?: boolean;
+}
+
+/** Top-level categories in budget order, each followed by its subcategories. */
+function parentFirst(categories: CategoryRead[]): CategoryRead[] {
+  const ids = new Set(categories.map((category) => category.id));
+  const children = new Map<string, CategoryRead[]>();
+  const roots: CategoryRead[] = [];
+  for (const category of categories) {
+    if (category.parent_id && ids.has(category.parent_id)) {
+      const siblings = children.get(category.parent_id) ?? [];
+      siblings.push(category);
+      children.set(category.parent_id, siblings);
+    } else {
+      roots.push(category);
+    }
+  }
+  const ordered: CategoryRead[] = [];
+  const visit = (category: CategoryRead) => {
+    ordered.push(category);
+    (children.get(category.id) ?? []).forEach(visit);
+  };
+  roots.forEach(visit);
+  return ordered;
 }
 
 @Component({
   selector: 'app-budget-compare',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PaginationComponent],
+  imports: [PaginationComponent, RouterLink],
   templateUrl: './budget-compare.component.html',
   styleUrl: './budget-compare.component.scss',
 })
 export class BudgetCompareComponent {
   readonly project = input.required<ProjectRead>();
-  private readonly router = inject(Router);
-
-  openExpense(expense: ExpenseRead): void {
-    void this.router.navigate(['/projects', this.project().id, 'expenses'], {
-      queryParams: { expense: expense.id },
-    });
-  }
   readonly openCategory = input('');
 
+  private readonly router = inject(Router);
   readonly budget = inject(BudgetService);
   readonly expenses = inject(ExpenseService);
 
   readonly expanded = signal<string | null>(null);
 
-  readonly symbol = computed(() => currencySymbol(this.project().currency_code));
+  /** The summary is shared between projects, so one for another project is ignored. */
+  readonly summary = computed(() => {
+    const summary = this.expenses.summary();
+    return summary && (summary.project_id ?? this.project().id) === this.project().id
+      ? summary
+      : null;
+  });
 
   readonly rows = computed<CompareRow[]>(() => {
-    const rows: CompareRow[] = this.budget.categories().map((category) => ({
+    const rows: CompareRow[] = parentFirst(this.budget.categories()).map((category) => ({
       id: category.id,
       name: category.name,
       budgeted: category.budgeted_amount,
       spent: category.spent_amount,
       count: category.expense_count,
       isUncategorised: false,
+      isSubcategory: category.parent_id !== null,
     }));
 
-    const uncategorised = this.expenses.summary()?.uncategorised_amount ?? 0;
+    const uncategorised = this.summary()?.uncategorised_amount ?? 0;
     if (uncategorised > 0) {
       rows.push({
         id: UNCATEGORISED,
         name: 'Uncategorised',
         budgeted: 0,
         spent: uncategorised,
-        count: this.expenses.summary()?.uncategorised_count ?? 0,
+        count: this.summary()?.uncategorised_count ?? 0,
         isUncategorised: true,
       });
     }
@@ -94,25 +118,21 @@ export class BudgetCompareComponent {
     return this.expenses.status() === 'error' ? 'Could not load the expenses.' : '';
   });
 
-  readonly budgetedTotal = computed(() => this.expenses.summary()?.budgeted_amount ?? 0);
-  readonly spentTotal = computed(() => this.expenses.summary()?.spent_amount ?? 0);
+  readonly budgetedTotal = computed(() => this.summary()?.budgeted_amount ?? 0);
+  readonly spentTotal = computed(() => this.summary()?.spent_amount ?? 0);
 
   readonly totalOverBudget = computed(
     () => this.budgetedTotal() > 0 && this.spentTotal() > this.budgetedTotal(),
   );
   readonly totalRemaining = computed(() => this.budgetedTotal() - this.spentTotal());
 
-  readonly totalUsed = computed(() =>
-    this.budgetedTotal() ? `${Math.round((this.spentTotal() / this.budgetedTotal()) * 100)}%` : '—',
-  );
-
-  readonly countLabel = computed(() => {
-    const count = this.expenses.total();
-    return `${count} ${count === 1 ? 'expense' : 'expenses'}`;
+  readonly totalUsed = computed(() => {
+    const percent = usedPercent(this.budgetedTotal(), this.spentTotal());
+    return percent === null ? '—' : `${Math.round(percent)}%`;
   });
 
   readonly archivedNote = computed(() => {
-    const archived = this.expenses.summary()?.archived_count ?? 0;
+    const archived = this.summary()?.archived_count ?? 0;
     if (!archived) {
       return '';
     }
@@ -133,13 +153,20 @@ export class BudgetCompareComponent {
     });
   }
 
+  openExpense(expense: ExpenseRead): void {
+    void this.router.navigate(['/projects', this.project().id, 'expenses'], {
+      queryParams: { expense: expense.id },
+    });
+  }
+
   money(minor: number): string {
     const project = this.project();
     return formatMoney(minor, project.currency_code, project.currency_exponent);
   }
 
   formatAmount(minor: number): string {
-    return formatAmount(minor, this.project().currency_exponent);
+    const project = this.project();
+    return symbolAmount(minor, project.currency_code, project.currency_exponent);
   }
 
   toggle(row: CompareRow): void {
@@ -159,14 +186,6 @@ export class BudgetCompareComponent {
 
   isOpen(row: CompareRow): boolean {
     return this.expanded() === row.id;
-  }
-
-  tint(row: CompareRow): string {
-    return row.isUncategorised ? 'var(--warn-surface)' : tintFor(row.id).fill;
-  }
-
-  tintEdge(row: CompareRow): string {
-    return row.isUncategorised ? 'var(--warn-edge)' : tintFor(row.id).ink;
   }
 
   rowExpenses(row: CompareRow): ExpensePage | undefined {
@@ -190,7 +209,17 @@ export class BudgetCompareComponent {
   }
 
   used(row: CompareRow): string {
-    return row.budgeted ? `${Math.round((row.spent / row.budgeted) * 100)}%` : '—';
+    const percent = usedPercent(row.budgeted, row.spent);
+    return percent === null ? '—' : `${Math.round(percent)}%`;
+  }
+
+  /** Meter fill, capped at the full width once the budget is used up. */
+  usedWidth(row: CompareRow): number {
+    return Math.min(100, usedPercent(row.budgeted, row.spent) ?? 0);
+  }
+
+  tone(row: CompareRow): 'over' | 'near' | '' {
+    return usedTone(usedPercent(row.budgeted, row.spent));
   }
 
   budgetedCell(row: CompareRow): string {
@@ -202,6 +231,10 @@ export class BudgetCompareComponent {
       return 'no expenses';
     }
     return `${row.count} ${row.count === 1 ? 'expense' : 'expenses'}`;
+  }
+
+  assignLabel(row: CompareRow): string {
+    return `Assign ${row.count} ${row.count === 1 ? 'Expense' : 'Expenses'}`;
   }
 
   expenseDetail(expense: ExpenseRead): string {

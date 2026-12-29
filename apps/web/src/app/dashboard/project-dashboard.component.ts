@@ -1,228 +1,287 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import type { ProjectRead, CategoryRead } from '@setout/api-client';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import type { AgreementRead, DeliveryRead, PersonBalance, ProjectRead } from '@setout/api-client';
 import { AgreementService } from '../agreements/agreement.service';
-import { BudgetService } from '../budget/budget.service';
+import { BudgetCompareComponent } from '../compare/budget-compare.component';
+import { symbolAmount } from '../compare/amounts';
 import { DeliveryService } from '../deliveries/delivery.service';
-import { formatAmount, formatMoney, formatNumber } from '../budget/money';
 import { ExpenseService } from '../expenses/expense.service';
-import { budgetBar } from '../ui/budget-bar';
-import { currencySymbol } from '../ui/currency-pill.component';
-import { tintFor } from '../ui/tints';
+import { calendarDay, monthLabel } from '../shared/dates';
+import { ToastService } from '../toast.service';
 
-interface Alert {
+const DUE_IN_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const DUE_WITH_YEAR = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+/** A due date as '2 Jan', with the year only when it is not this year. */
+function dueDay(value: string): string {
+  const day = calendarDay(value);
+  return (day.getFullYear() === new Date().getFullYear() ? DUE_IN_YEAR : DUE_WITH_YEAR).format(day);
+}
+
+/** Rows of each kind shown in the Commitments card; View All opens the rest. */
+const COMMITMENT_ROWS = 3;
+
+/** Categories with their own colour in the monthly chart; the rest are grouped as Other. */
+const CHART_SERIES = 4;
+
+export const OTHER_SERIES = 'other';
+export const UNCATEGORISED_SERIES = 'uncategorised';
+
+export interface ChartSeries {
   key: string;
-  title: string;
-  detail: string;
-  amount: string;
-  urgent: boolean;
-  tab: string;
+  name: string;
+  slot: string;
+}
+
+export interface ChartPart extends ChartSeries {
+  amount: number;
+  width: number;
+}
+
+export interface ChartMonth {
+  month: string;
+  label: string;
+  amount: number;
+  barWidth: number;
+  parts: ChartPart[];
+  description: string;
 }
 
 @Component({
   selector: 'app-project-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [BudgetCompareComponent, RouterLink],
   templateUrl: './project-dashboard.component.html',
   styleUrl: './project-dashboard.component.scss',
 })
 export class ProjectDashboardComponent {
   readonly project = input.required<ProjectRead>();
-  readonly openTab = output<string>();
-  readonly openCategory = output<string>();
+  readonly openCategory = input('');
 
-  readonly budget = inject(BudgetService);
   readonly expenses = inject(ExpenseService);
   readonly agreements = inject(AgreementService);
   readonly deliveries = inject(DeliveryService);
+  private readonly toast = inject(ToastService);
 
-  readonly symbol = computed(() => currencySymbol(this.project().currency_code));
-
-  readonly budgeted = computed(() => this.expenses.summary()?.budgeted_amount ?? 0);
-  readonly spent = computed(() => this.expenses.summary()?.spent_amount ?? 0);
-  readonly uncategorised = computed(() => this.expenses.summary()?.uncategorised_amount ?? 0);
-
-  readonly isOverBudget = computed(() => this.budgeted() > 0 && this.spent() > this.budgeted());
-  readonly varianceLabel = computed(() => (this.isOverBudget() ? 'Over budget by' : 'Remaining'));
-
-  readonly varianceAmount = computed(() => {
-    if (!this.budgeted()) {
-      return null;
-    }
-    return Math.abs(this.budgeted() - this.spent());
-  });
-
-  readonly varianceNote = computed(() => {
-    if (!this.expenses.summary()) {
-      return '';
-    }
-    if (!this.budgeted()) {
-      return 'No budget set.';
-    }
-    const percent = this.expenses.summary()?.variance_percent;
-    if (percent === null || percent === undefined) {
-      return '';
-    }
-    const percentLabel = formatNumber(Math.abs(percent), 1);
-    return this.isOverBudget() ? `${percentLabel}% over budget.` : `${percentLabel}% under budget.`;
-  });
-
-  readonly budgetNote = computed(() => {
-    if (!this.expenses.summary()) {
-      return '';
-    }
-    return this.budgeted()
-      ? `Across ${this.budget.categories().length} categories.`
-      : 'No budget set.';
-  });
-
-  readonly spentNote = computed(() => {
-    if (!this.expenses.summary()) {
-      return '';
-    }
-    const count = this.expenses.total();
-    const uncategorised = this.uncategorised();
-    const countLabel = `${count} ${count === 1 ? 'expense' : 'expenses'}`;
-    return uncategorised
-      ? `${countLabel}, ${this.formatAmount(uncategorised)} uncategorised.`
-      : `${countLabel}.`;
-  });
-
-  readonly usedLabel = computed(() =>
-    this.budgeted() ? `${Math.round((this.spent() / this.budgeted()) * 100)}%` : '—',
+  readonly openAgreements = computed(() =>
+    this.agreements
+      .agreements()
+      .filter((agreement) => agreement.balance_amount > 0 && !agreement.archived_at),
   );
 
-  readonly rows = computed(() =>
-    this.budget
-      .categories()
-      .filter((category) => category.budgeted_amount > 0 || category.spent_amount > 0)
-      .sort((a, b) => this.overspend(b) - this.overspend(a)),
+  readonly visibleAgreements = computed(() => this.openAgreements().slice(0, COMMITMENT_ROWS));
+
+  /** Advances still held, and people owed for spending beyond their advance. */
+  readonly openBalances = computed(() =>
+    this.agreements.balances().filter((balance) => balance.balance_amount !== 0),
   );
+
+  readonly visibleBalances = computed(() => this.openBalances().slice(0, COMMITMENT_ROWS));
+
+  readonly outstanding = computed(() =>
+    this.deliveries
+      .outstanding(this.project().id)
+      .rows.filter((delivery) => !delivery.received_at && !delivery.archived_at),
+  );
+
+  readonly visibleDeliveries = computed(() => this.outstanding().slice(0, COMMITMENT_ROWS));
+
+  readonly hasCommitments = computed(
+    () =>
+      this.visibleAgreements().length > 0 ||
+      this.visibleBalances().length > 0 ||
+      this.visibleDeliveries().length > 0,
+  );
+
+  readonly commitmentsStatus = computed(() => {
+    const statuses = [
+      this.agreements.status(),
+      this.agreements.balancesStatus(),
+      this.deliveries.outstandingStatus(this.project().id),
+    ];
+    if (statuses.includes('error')) {
+      return 'error';
+    }
+    return statuses.every((status) => status === 'ready') ? 'ready' : 'loading';
+  });
+
+  readonly hiddenCommitments = computed(() => {
+    const agreements = this.openAgreements().length - this.visibleAgreements().length;
+    const balances = this.openBalances().length - this.visibleBalances().length;
+    const deliveries = Math.max(
+      0,
+      this.deliveries.outstanding(this.project().id).total - this.visibleDeliveries().length,
+    );
+    return agreements + balances + deliveries;
+  });
+
+  /** The months payload is shared between projects, so one for another project is ignored. */
+  private readonly months = computed(() => {
+    const months = this.expenses.months();
+    return months && (months.project_id ?? this.project().id) === this.project().id ? months : null;
+  });
+
+  readonly monthsStatus = computed(() => this.expenses.monthsStatus());
+
+  /** The largest categories over the whole project keep one colour in every month. */
+  readonly series = computed<ChartSeries[]>(() => {
+    const totals = new Map<string, { name: string; amount: number }>();
+    let hasUncategorised = false;
+    for (const month of this.months()?.months ?? []) {
+      for (const part of month.categories) {
+        if (!part.category_id) {
+          hasUncategorised = true;
+          continue;
+        }
+        const current = totals.get(part.category_id) ?? { name: part.name, amount: 0 };
+        current.amount += part.amount;
+        totals.set(part.category_id, current);
+      }
+    }
+    const ranked = [...totals.entries()].sort((a, b) => b[1].amount - a[1].amount);
+    const series: ChartSeries[] = ranked
+      .slice(0, CHART_SERIES)
+      .map(([key, total], index) => ({ key, name: total.name, slot: `series-${index + 1}` }));
+    if (ranked.length > CHART_SERIES) {
+      series.push({ key: OTHER_SERIES, name: 'Other', slot: 'series-other' });
+    }
+    if (hasUncategorised) {
+      series.push({
+        key: UNCATEGORISED_SERIES,
+        name: 'Uncategorised',
+        slot: 'series-uncategorised',
+      });
+    }
+    return series;
+  });
+
+  readonly chart = computed<ChartMonth[]>(() => {
+    const months = this.months()?.months ?? [];
+    const series = this.series();
+    const named = new Set(series.map((entry) => entry.key));
+    const highest = Math.max(1, ...months.map((month) => month.amount));
+    return months.map((month) => {
+      const amounts = new Map<string, number>();
+      for (const part of month.categories) {
+        let key = OTHER_SERIES;
+        if (!part.category_id) {
+          key = UNCATEGORISED_SERIES;
+        } else if (named.has(part.category_id)) {
+          key = part.category_id;
+        }
+        amounts.set(key, (amounts.get(key) ?? 0) + part.amount);
+      }
+      const parts: ChartPart[] = series
+        .filter((entry) => (amounts.get(entry.key) ?? 0) > 0)
+        .map((entry) => {
+          const amount = amounts.get(entry.key) ?? 0;
+          return { ...entry, amount, width: month.amount ? (amount / month.amount) * 100 : 0 };
+        });
+      const label = monthLabel(month.month);
+      const breakdown = parts.map((part) => `${part.name} ${this.money(part.amount)}`).join(', ');
+      return {
+        month: month.month,
+        label,
+        amount: month.amount,
+        barWidth: (month.amount / highest) * 100,
+        parts,
+        description: `${label}, ${this.money(month.amount)}: ${breakdown}`,
+      };
+    });
+  });
 
   constructor() {
     queueMicrotask(() => {
-      void this.budget.load(this.project().id);
-      void this.expenses.load(this.project().id);
-      void this.agreements.load(this.project().id);
-      void this.agreements.loadBalances(this.project().id);
-      void this.deliveries.loadOutstanding(this.project().id);
+      const id = this.project().id;
+      void this.expenses.loadMonths(id);
+      void this.loadAgreements(id);
+      void this.agreements.loadBalances(id);
+      void this.deliveries.loadOutstanding(id);
     });
   }
 
-  readonly alerts = computed<Alert[]>(() => {
-    const alerts: Alert[] = [];
-
-    if (this.uncategorised() > 0) {
-      alerts.push({
-        key: 'uncategorised',
-        title: 'Uncategorised expenses',
-        detail: 'Not included in the category bars',
-        amount: this.formatAmount(this.uncategorised()),
-        urgent: true,
-        tab: 'compare',
-      });
+  private async loadAgreements(projectId: string): Promise<void> {
+    await this.agreements.load(projectId);
+    if (this.openAgreements().length > 0) {
+      await this.agreements.loadAgreementExpenses(projectId);
     }
-
-    for (const agreement of this.agreements.agreements()) {
-      if (agreement.balance_amount > 0) {
-        alerts.push({
-          key: `agreement-${agreement.id}`,
-          title: 'Agreement balance',
-          detail: `${agreement.vendor_name} · ${agreement.description.toLowerCase()}`,
-          amount: this.formatAmount(agreement.balance_amount),
-          urgent: false,
-          tab: 'agreements',
-        });
-      }
-    }
-
-    const outstanding = this.deliveries.outstanding(this.project().id);
-    if (outstanding.total > 0) {
-      const first = outstanding.rows[0];
-      alerts.push({
-        key: 'deliveries',
-        title: 'Outstanding deliveries',
-        detail:
-          outstanding.total === 1 && first
-            ? `${first.description} · ${first.vendor_name ?? 'vendor not recorded'}`
-            : `${outstanding.total} paid items outstanding`,
-        amount: this.formatAmount(outstanding.outstandingAmount),
-        urgent: false,
-        tab: 'deliveries',
-      });
-    }
-
-    for (const balance of this.agreements.balances()) {
-      if (balance.balance_amount < 0) {
-        alerts.push({
-          key: `reimbursement-${balance.person_id}`,
-          title: `Owed to ${balance.person_name}`,
-          detail: 'Spent on your behalf, not yet reimbursed',
-          amount: this.formatAmount(-balance.balance_amount),
-          urgent: false,
-          tab: 'agreements',
-        });
-      }
-    }
-
-    return alerts;
-  });
+  }
 
   money(minor: number): string {
     const project = this.project();
-    return formatMoney(minor, project.currency_code, project.currency_exponent);
+    return symbolAmount(minor, project.currency_code, project.currency_exponent);
   }
 
-  formatAmount(minor: number): string {
-    return formatAmount(minor, this.project().currency_exponent);
+  paidPercent(agreement: AgreementRead): number {
+    return agreement.agreed_amount > 0
+      ? Math.min(100, (agreement.paid_amount / agreement.agreed_amount) * 100)
+      : 0;
   }
 
-  usedPercent(): number {
-    return budgetBar(this.budgeted(), this.spent()).fill;
-  }
-
-  overBudgetPercent(): number {
-    return budgetBar(this.budgeted(), this.spent()).over;
-  }
-
-  readonly scale = computed(() =>
-    Math.max(
-      1,
-      ...this.rows().map((category) => Math.max(category.budgeted_amount, category.spent_amount)),
-    ),
-  );
-
-  overspend(category: CategoryRead): number {
-    return category.spent_amount - category.budgeted_amount;
-  }
-
-  categoryIsOverBudget(category: CategoryRead): boolean {
-    return category.budgeted_amount > 0 && category.spent_amount > category.budgeted_amount;
-  }
-
-  tint(category: CategoryRead): string {
-    return tintFor(category.id).fill;
-  }
-
-  tintEdge(category: CategoryRead): string {
-    return tintFor(category.id).ink;
-  }
-
-  fillPercent(category: CategoryRead): number {
-    return budgetBar(category.budgeted_amount, category.spent_amount, this.scale()).fill;
-  }
-
-  categoryOverPercent(category: CategoryRead): number {
-    return budgetBar(category.budgeted_amount, category.spent_amount, this.scale()).over;
-  }
-
-  budgetMarkPercent(category: CategoryRead): number | null {
-    return budgetBar(category.budgeted_amount, category.spent_amount, this.scale()).mark;
-  }
-
-  categoryNote(category: CategoryRead): string {
-    if (!category.budgeted_amount) {
-      return category.spent_amount > 0 ? 'No budget set' : '';
+  paidNote(agreement: AgreementRead): string {
+    const paid = `${this.money(agreement.paid_amount)} of ${this.money(agreement.agreed_amount)} paid`;
+    const payments = this.agreements.agreementExpenses()[agreement.id]?.length;
+    if (!payments) {
+      return paid;
     }
-    return `${this.formatAmount(category.spent_amount)} / ${this.formatAmount(category.budgeted_amount)}`;
+    return `${paid} in ${payments} ${payments === 1 ? 'payment' : 'payments'}`;
+  }
+
+  balanceFigure(balance: PersonBalance): string {
+    return balance.balance_amount < 0
+      ? `${this.money(-balance.balance_amount)} owed`
+      : `${this.money(balance.balance_amount)} held`;
+  }
+
+  spentPercent(balance: PersonBalance): number {
+    return balance.advanced_amount > 0
+      ? Math.min(100, (balance.spent_amount / balance.advanced_amount) * 100)
+      : 100;
+  }
+
+  balanceNote(balance: PersonBalance): string {
+    const spent = `${this.money(balance.spent_amount)} of ${this.money(balance.advanced_amount)}`;
+    return balance.balance_amount < 0
+      ? `${spent} spent; the rest is not yet reimbursed`
+      : `${spent} spent on site`;
+  }
+
+  deliveryNote(delivery: DeliveryRead): string {
+    const vendor = delivery.vendor_name ?? 'Vendor not recorded';
+    if (!delivery.expected) {
+      return vendor;
+    }
+    const day = dueDay(delivery.expected);
+    return delivery.is_overdue ? `${vendor} · was due ${day}` : `${vendor} · due ${day}`;
+  }
+
+  async markReceived(delivery: DeliveryRead): Promise<void> {
+    const projectId = this.project().id;
+    try {
+      await this.deliveries.markReceived(delivery.id);
+    } catch {
+      this.toast.show(`Could not mark ${delivery.description} received.`, 'error');
+      return;
+    }
+    await this.deliveries.loadOutstanding(projectId, 1, false, true);
+    this.toast.show(`${delivery.description} marked received.`, 'success', {
+      action: { label: 'Undo', run: () => void this.undoReceived(projectId, delivery) },
+    });
+  }
+
+  private async undoReceived(projectId: string, delivery: DeliveryRead): Promise<void> {
+    try {
+      await this.deliveries.markOutstanding(delivery.id);
+    } catch {
+      this.toast.show(`Could not mark ${delivery.description} outstanding.`, 'error');
+      return;
+    }
+    await this.deliveries.loadOutstanding(projectId, 1, false, true);
+    this.toast.show(`${delivery.description} marked outstanding.`);
   }
 }

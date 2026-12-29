@@ -7,26 +7,24 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { Router } from '@angular/router';
-import { Api, exportProjectCsv, exportProjectReport, exportProjectXlsx } from '@setout/api-client';
+import { Router, RouterLink } from '@angular/router';
 import type { ProjectRead, ProjectStatus, CategoryRead } from '@setout/api-client';
 import { AttachmentParent } from '../attachments/attachment.service';
 import { AttachmentsComponent } from '../attachments/attachments.component';
 import { BudgetService } from '../budget/budget.service';
 import { currencyFormat } from '../budget/currency-format';
-import { formatMoney } from '../budget/money';
+import { detailOf } from '../api-error';
+import { ImportService } from '../import/import.service';
 import { ToastService } from '../toast.service';
 import { ButtonComponent } from '../ui/button.component';
-import { ChipGroupComponent, type Chip } from '../ui/chip-group.component';
+import { IconComponent } from '../ui/icon.component';
+import { OptionPickerComponent, type Option } from '../ui/option-picker.component';
 import { ToggleComponent } from '../ui/toggle.component';
 import { LandService } from '../lands/land.service';
 import { locationLabel } from '../lands/land-labels';
+import { EXPORT_OPTIONS, ProjectExportService, type ExportKind } from './project-export.service';
 import { ProjectService } from './project.service';
 import { DeleteConfirmDirective, isDeleteConfirmed } from '../ui/delete-confirm.directive';
-
-const TINT_COUNT = 5;
-
-const PREVIEW_AMOUNT = 4_889_300;
 
 interface StatusChoice {
   value: ProjectStatus;
@@ -41,7 +39,9 @@ interface StatusChoice {
     DeleteConfirmDirective,
     AttachmentsComponent,
     ButtonComponent,
-    ChipGroupComponent,
+    IconComponent,
+    OptionPickerComponent,
+    RouterLink,
     ToggleComponent,
   ],
   templateUrl: './project-settings.component.html',
@@ -59,21 +59,25 @@ export class ProjectSettingsComponent {
 
   readonly projects = inject(ProjectService);
   private readonly router = inject(Router);
-  private readonly api = inject(Api);
+  private readonly importer = inject(ImportService);
   readonly budget = inject(BudgetService);
   readonly lands = inject(LandService);
   private readonly toast = inject(ToastService);
+  private readonly exports = inject(ProjectExportService);
+
+  readonly exportOptions = EXPORT_OPTIONS;
 
   readonly name = signal('');
   readonly status = signal<ProjectStatus>('active');
   readonly notes = signal('');
   readonly landId = signal('');
   readonly saving = signal(false);
+  readonly savingStatus = signal(false);
+  readonly projectAction = signal<'delete' | null>(null);
+  readonly projectDeleteText = signal('');
 
   readonly renaming = signal<string | null>(null);
   readonly newName = signal('');
-  readonly archiving = signal<string | null>(null);
-  readonly lastArchived = signal<CategoryRead | null>(null);
   readonly includeArchived = signal(false);
   readonly deleteError = signal<string | null>(null);
   readonly pendingDelete = signal<string | null>(null);
@@ -81,7 +85,7 @@ export class ProjectSettingsComponent {
 
   readonly statuses: StatusChoice[] = [
     { value: 'active', name: 'Active' },
-    { value: 'on_hold', name: 'On hold' },
+    { value: 'on_hold', name: 'On Hold' },
     { value: 'completed', name: 'Completed' },
     { value: 'closed', name: 'Closed' },
   ];
@@ -90,24 +94,38 @@ export class ProjectSettingsComponent {
     currencyFormat(this.project().currency_code, this.project().currency_exponent),
   );
 
-  readonly preview = computed(() =>
-    formatMoney(PREVIEW_AMOUNT, this.project().currency_code, this.project().currency_exponent),
-  );
+  readonly currencyName = computed(() => {
+    const code = this.project().currency_code;
+    const found = this.projects.currencies().find((currency) => currency.code === code);
+    return found ? `${code} · ${found.name}` : code;
+  });
+
+  readonly archived = computed(() => this.project().archived_at !== null);
+
+  readonly sampleUrl = computed(() => this.importer.templateUrl('example'));
 
   readonly dirty = computed(() => {
     const project = this.project();
     return (
       this.name().trim() !== project.name ||
-      this.status() !== project.status ||
       this.notes() !== (project.notes ?? '') ||
       this.landId() !== (project.land_id ?? '')
     );
   });
 
-  readonly canSave = computed(() => this.dirty() && this.name().trim().length > 0);
+  readonly canSave = computed(
+    () => this.dirty() && this.name().trim().length > 0 && !this.archived(),
+  );
 
-  readonly landChips = computed<Chip[]>(() => [
-    { value: '', label: 'No land' },
+  readonly selectedLand = computed<Option | null>(() => {
+    const project = this.project();
+    return project.land_id && project.land_id === this.landId()
+      ? { value: project.land_id, label: project.land_name ?? project.land_id }
+      : null;
+  });
+
+  readonly landOptions = computed<Option[]>(() => [
+    { value: '', label: 'No land record' },
     ...this.lands
       .choices()
       .map((land) => ({ value: land.id, label: land.name, detail: locationLabel(land) })),
@@ -122,6 +140,7 @@ export class ProjectSettingsComponent {
       this.landId.set(project.land_id ?? '');
       void this.budget.load(project.id);
       void this.lands.loadChoices();
+      void this.projects.loadCurrencies();
     });
   }
 
@@ -130,7 +149,28 @@ export class ProjectSettingsComponent {
   }
 
   setStatus(event: Event): void {
-    this.status.set(this.inputValue(event) as ProjectStatus);
+    void this.saveStatus(this.inputValue(event) as ProjectStatus);
+  }
+
+  async saveStatus(status: ProjectStatus, message?: string): Promise<void> {
+    const previous = this.project().status;
+    this.status.set(status);
+    this.savingStatus.set(true);
+    const saved = await this.projects.update(this.project().id, { status });
+    this.savingStatus.set(false);
+    if (!saved) {
+      this.status.set(previous);
+      this.toast.show(this.projects.error() ?? 'Could not save the project.', 'error');
+      return;
+    }
+    this.projectAction.set(null);
+    this.changed.emit();
+    const name = this.statuses.find((choice) => choice.value === status)?.name ?? status;
+    this.toast.show(message ?? `Status set to ${name}.`);
+  }
+
+  reopen(): Promise<void> {
+    return this.saveStatus('active', 'Project reopened.');
   }
 
   async save(): Promise<void> {
@@ -150,21 +190,6 @@ export class ProjectSettingsComponent {
     this.toast.show('Project saved.');
   }
 
-  private readonly rootIndex = computed(
-    () =>
-      new Map(
-        this.budget
-          .categories()
-          .filter((row) => row.parent_id === null)
-          .map((row, index) => [row.id, index]),
-      ),
-  );
-
-  tint(category: CategoryRead): string {
-    const rootIndex = this.rootIndex().get(category.parent_id ?? category.id);
-    return rootIndex === undefined ? 'tint-uncategorised' : `tint-${(rootIndex % TINT_COUNT) + 1}`;
-  }
-
   countLabel(category: CategoryRead): string {
     if (!category.expense_count) {
       return 'no expenses';
@@ -177,7 +202,6 @@ export class ProjectSettingsComponent {
   }
 
   startRename(category: CategoryRead): void {
-    this.archiving.set(null);
     this.renaming.set(category.id);
     this.newName.set(category.name);
   }
@@ -201,71 +225,69 @@ export class ProjectSettingsComponent {
     );
   }
 
-  exportUrl(): string {
-    const path = exportProjectXlsx.PATH.replace('{project_id}', this.project().id);
-    return `${this.api.rootUrl}${path}`;
+  download(kind: ExportKind): void {
+    void this.exports.download(this.project().id, kind);
   }
 
-  csvUrl(sheet: 'budget' | 'expenses'): string {
-    const path = exportProjectCsv.PATH.replace('{project_id}', this.project().id);
-    return `${this.api.rootUrl}${path}?sheet=${sheet}`;
+  requestProjectAction(action: 'delete'): void {
+    this.projectAction.set(action);
+    this.projectDeleteText.set('');
   }
 
-  reportUrl(): string {
-    const path = exportProjectReport.PATH.replace('{project_id}', this.project().id);
-    return `${this.api.rootUrl}${path}`;
+  cancelProjectAction(): void {
+    this.projectAction.set(null);
+    this.projectDeleteText.set('');
   }
 
-  exportWorkbook(): void {
-    void this.download(this.exportUrl(), 'project.xlsx', 'Workbook download started.');
-  }
-
-  exportCsv(sheet: 'budget' | 'expenses'): void {
-    const name = sheet === 'budget' ? 'Budget' : 'Expenses';
-    void this.download(this.csvUrl(sheet), sheet + '.csv', `${name} CSV download started.`);
-  }
-
-  exportReport(): void {
-    void this.download(this.reportUrl(), 'report.pdf', 'Report download started.');
-  }
-
-  private async download(url: string, fallback: string, message: string): Promise<void> {
+  async archiveProject(): Promise<void> {
+    const project = this.project();
     try {
-      const response = await fetch(url, { credentials: 'include' });
-      if (!response.ok) throw new Error();
-      const disposition = response.headers.get('content-disposition') ?? '';
-      const name = /filename="([^"]+)"/i.exec(disposition)?.[1] ?? fallback;
-      const link = document.createElement('a');
-      const objectUrl = URL.createObjectURL(await response.blob());
-      link.href = objectUrl;
-      link.download = name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
-      this.toast.show(message);
-    } catch {
-      this.toast.show('Could not download the export.', 'error');
+      await this.projects.archive(project.id);
+    } catch (e: unknown) {
+      this.toast.show(detailOf(e) ?? 'Could not archive the project.', 'error');
+      return;
     }
+    this.projectAction.set(null);
+    this.changed.emit();
+    this.toast.show(`${project.name} archived.`, 'success', {
+      detail: 'Show Archived on Projects to find it again.',
+      action: { label: 'Undo', run: () => void this.restoreProject() },
+    });
+  }
+
+  async restoreProject(): Promise<void> {
+    const project = this.project();
+    try {
+      await this.projects.restore(project.id);
+    } catch (e: unknown) {
+      this.toast.show(detailOf(e) ?? 'Could not restore the project.', 'error');
+      return;
+    }
+    this.changed.emit();
+    this.toast.show(`${project.name} restored.`);
+  }
+
+  canDeleteProject(): boolean {
+    return isDeleteConfirmed(this.projectDeleteText());
+  }
+
+  async deleteProject(): Promise<void> {
+    if (!this.canDeleteProject()) {
+      return;
+    }
+    try {
+      await this.projects.delete(this.project().id);
+    } catch (e: unknown) {
+      this.toast.show(detailOf(e) ?? 'Could not delete the project.', 'error');
+      return;
+    }
+    this.cancelProjectAction();
+    this.toast.show('Project permanently deleted.');
+    void this.router.navigate(['/projects']);
   }
 
   importWorkbook(): void {
     void this.router.navigate(['/import'], { queryParams: { project: this.project().id } });
-  }
-
-  confirmArchive(category: CategoryRead): void {
-    this.renaming.set(null);
-    this.archiving.set(category.id);
-  }
-
-  cancelArchive(): void {
-    this.archiving.set(null);
-  }
-
-  async restoreLastArchived(): Promise<void> {
-    const archived = this.lastArchived();
-    if (!archived) {
-      return;
-    }
-    await this.restore(archived);
   }
 
   async restore(category: CategoryRead): Promise<void> {
@@ -274,7 +296,6 @@ export class ProjectSettingsComponent {
       category.id,
       this.includeArchived(),
     );
-    this.lastArchived.set(null);
     this.toast.show(
       done
         ? `${category.name} restored.`
@@ -323,27 +344,32 @@ export class ProjectSettingsComponent {
   async setIncludeArchived(on: boolean): Promise<void> {
     this.includeArchived.set(on);
     this.renaming.set(null);
-    this.archiving.set(null);
     await this.budget.load(this.project().id, on);
   }
 
-  archivedLabel(): string {
-    return this.includeArchived() ? 'Hide archived' : 'Show archived';
-  }
-
   async archive(category: CategoryRead): Promise<void> {
+    if (!this.canArchive(category)) {
+      this.toast.show(
+        `${category.name} has ${this.countLabel(category)}, so it can only be renamed.`,
+        'info',
+        {
+          detail: 'Move its expenses to another category to archive it.',
+        },
+      );
+      return;
+    }
+    this.renaming.set(null);
     const done = await this.budget.archiveCategory(
       this.project().id,
       category.id,
       this.includeArchived(),
     );
-    this.archiving.set(null);
-    this.lastArchived.set(done ? category : null);
-    this.toast.show(
-      done
-        ? `${category.name} archived.`
-        : (this.budget.error() ?? 'Could not archive the category.'),
-      done ? 'success' : 'error',
-    );
+    if (!done) {
+      this.toast.show(this.budget.error() ?? 'Could not archive the category.', 'error');
+      return;
+    }
+    this.toast.show(`${category.name} archived.`, 'success', {
+      action: { label: 'Undo', run: () => void this.restore(category) },
+    });
   }
 }

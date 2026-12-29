@@ -1,128 +1,135 @@
-<div class="dashboard">
-  <div class="stats">
-    <div class="stat">
-      <span class="t-micro">Budgeted {{ symbol() }}</span>
-      <span class="stat-value t-mono">{{ formatAmount(budgeted()) }}</span>
-      <span class="t-small caption">{{ budgetNote() }}</span>
-    </div>
+<div class="split">
+  <div class="main-col stack">
+    <app-budget-compare [project]="project()" [openCategory]="openCategory()" />
 
-    <div class="stat">
-      <span class="t-micro">Spent {{ symbol() }}</span>
-      <span class="stat-value t-mono">{{ formatAmount(spent()) }}</span>
-      <span class="t-small caption">{{ spentNote() }}</span>
-    </div>
-
-    <div class="stat" [class.over-budget]="isOverBudget()">
-      <span class="t-micro">{{ varianceLabel() }} {{ symbol() }}</span>
-      <span class="stat-value t-mono" [class.over-budget-text]="isOverBudget()">
-        {{ varianceAmount() === null ? '—' : formatAmount(varianceAmount()!) }}
-      </span>
-      <span class="t-small caption">{{ varianceNote() }}</span>
-    </div>
-
-    <div class="stat">
-      <span class="t-micro">Used</span>
-      <span class="stat-value t-mono">{{ usedLabel() }}</span>
-      <span class="meter">
-        <span class="meter-used" [style.width.%]="usedPercent()"></span>
-        <span class="meter-over-budget" [style.width.%]="overBudgetPercent()"></span>
-      </span>
-    </div>
-  </div>
-
-  <div class="by-category">
-    <div class="by-category-head">
-      <h2 class="category-title">Expenses by Category</h2>
-      <span class="t-micro">Spent {{ symbol() }} / Budgeted {{ symbol() }}</span>
-    </div>
-
-    @if (rows().length === 0) {
-      @switch (budget.status()) {
-        @case ('ready') {
-          <div class="card">
-            <p class="t-body">No data to compare yet.</p>
-            <p class="t-small">Set a budget for a category, or add an expense.</p>
-          </div>
-        }
-        @case ('error') {
-          <p class="banner warn t-small">Could not load the budget.</p>
-        }
-        @default {
-          <p class="t-small muted">Loading categories…</p>
-        }
-      }
-    } @else {
-      <div class="categories">
-        @for (category of rows(); track category.id) {
-          <button
-            type="button"
-            class="category-row"
-            [attr.aria-label]="'Open ' + category.name + ' in the Budget vs Spent table'"
-            (click)="openCategory.emit(category.id)"
-          >
-            <span class="category-name" [class.over-budget-text]="categoryIsOverBudget(category)">
-              <span
-                class="swatch"
-                [style.background]="tint(category)"
-                [style.border-color]="tintEdge(category)"
-              ></span>
-              {{ category.name }}
-            </span>
-            <span class="bar">
-              <span
-                class="bar-fill"
-                [style.background]="tint(category)"
-                [style.width.%]="fillPercent(category)"
-              ></span>
-              @if (categoryIsOverBudget(category)) {
-                <span
-                  class="bar-over-budget"
-                  [style.left.%]="fillPercent(category)"
-                  [style.width.%]="categoryOverPercent(category)"
-                ></span>
-              }
-              @if (budgetMarkPercent(category) !== null) {
-                <span class="bar-mark" [style.left.%]="budgetMarkPercent(category)"></span>
-              }
-            </span>
-            <span
-              class="category-figures t-mono"
-              [class.over-budget-text]="categoryIsOverBudget(category)"
-            >
-              {{ categoryNote(category) }}
-            </span>
-          </button>
-        }
+    <section class="card list chart" aria-labelledby="monthly-heading">
+      <div class="card-head">
+        <h2 id="monthly-heading" class="h2">Spending by Month</h2>
+        <a class="link" [routerLink]="['/projects', project().id, 'expenses']">View Expenses</a>
       </div>
 
-      @if (uncategorised() > 0) {
-        <p class="t-small caption">
-          {{ formatAmount(uncategorised()) }} of expenses are uncategorised and not included in the
-          bars above.
+      @if (chart().length > 0) {
+        <ul class="legend" aria-label="Categories">
+          @for (entry of series(); track entry.key) {
+            <li><span class="swatch" [class]="entry.slot"></span>{{ entry.name }}</li>
+          }
+        </ul>
+        <ul class="months">
+          @for (month of chart(); track month.month) {
+            <li class="month">
+              <span class="month-label">{{ month.label }}</span>
+              <span class="track">
+                <span
+                  class="bar"
+                  role="img"
+                  [attr.aria-label]="month.description"
+                  [style.width.%]="month.barWidth"
+                >
+                  @for (part of month.parts; track part.key) {
+                    <span
+                      class="segment"
+                      [class]="part.slot"
+                      [style.width.%]="part.width"
+                      [attr.title]="part.name + ' ' + money(part.amount)"
+                    ></span>
+                  }
+                </span>
+              </span>
+              <span class="num month-amount">{{ money(month.amount) }}</span>
+            </li>
+          }
+        </ul>
+      } @else if (monthsStatus() === 'error') {
+        <p class="card-row t-small" role="alert">Could not load the monthly totals.</p>
+      } @else if (monthsStatus() === 'ready') {
+        <p class="card-row t-small">No expenses yet. Months appear as expenses are added.</p>
+      } @else {
+        <p class="card-row t-small" role="status">Loading…</p>
+      }
+    </section>
+  </div>
+
+  <div class="side-col stack">
+    <section class="card list commitments" aria-labelledby="commitments-heading">
+      <div class="card-head">
+        <h2 id="commitments-heading" class="h2">Commitments</h2>
+        <a class="link" [routerLink]="['/projects', project().id, 'commitments']">View All</a>
+      </div>
+
+      @if (commitmentsStatus() === 'error') {
+        <p class="card-row banner-row">
+          <span class="banner warn" role="alert">Could not load every commitment.</span>
         </p>
       }
-    }
-  </div>
 
-  @if (alerts().length > 0) {
-    <div class="attention">
-      <h2 class="category-title">Needs Attention</h2>
-      <div class="alerts">
-        @for (alert of alerts(); track alert.key) {
+      @for (agreement of visibleAgreements(); track agreement.id) {
+        <div class="card-row commitment">
+          <div class="commitment-head">
+            <span class="commitment-text">
+              <span class="lbl">Agreement</span>
+              <span class="commitment-name">
+                {{ agreement.vendor_name }} · {{ agreement.description }}
+              </span>
+            </span>
+            <span class="commitment-figure num">{{ money(agreement.balance_amount) }} left</span>
+          </div>
+          <span class="meter thin" aria-hidden="true">
+            <span [style.width.%]="paidPercent(agreement)"></span>
+          </span>
+          <span class="note num">{{ paidNote(agreement) }}</span>
+        </div>
+      }
+
+      @for (balance of visibleBalances(); track balance.person_id) {
+        <div class="card-row commitment">
+          <div class="commitment-head">
+            <span class="commitment-text">
+              <span class="lbl">Advance</span>
+              <span class="commitment-name">{{ balance.person_name }}</span>
+            </span>
+            <span class="commitment-figure num">{{ balanceFigure(balance) }}</span>
+          </div>
+          <span class="meter thin" aria-hidden="true">
+            <span class="info" [style.width.%]="spentPercent(balance)"></span>
+          </span>
+          <span class="note num">{{ balanceNote(balance) }}</span>
+        </div>
+      }
+
+      @for (delivery of visibleDeliveries(); track delivery.id) {
+        <div class="card-row commitment delivery">
+          <span class="commitment-text">
+            <span class="lbl">Delivery</span>
+            <span class="commitment-name">{{ delivery.description }}</span>
+            <span class="note" [class.overdue]="delivery.is_overdue">
+              {{ deliveryNote(delivery) }}
+            </span>
+            @if (delivery.is_overdue) {
+              <span class="tag danger">Overdue</span>
+            }
+          </span>
           <button
             type="button"
-            class="alert"
-            [class.urgent]="alert.urgent"
-            (click)="openTab.emit(alert.tab)"
+            class="btn2 sm"
+            [attr.aria-label]="'Mark ' + delivery.description + ' received'"
+            (click)="markReceived(delivery)"
           >
-            <span class="alert-text">
-              <span class="alert-title">{{ alert.title }}</span>
-              <span class="alert-detail">{{ alert.detail }}</span>
-            </span>
-            <span class="alert-amount t-mono">{{ symbol() }}{{ alert.amount }}</span>
+            Mark Received
           </button>
+        </div>
+      }
+
+      @if (hiddenCommitments() > 0) {
+        <p class="card-row more t-small">{{ hiddenCommitments() }} more on the Commitments tab.</p>
+      }
+
+      @if (!hasCommitments()) {
+        @if (commitmentsStatus() === 'ready') {
+          <p class="card-row t-small">No open agreements, advances or deliveries.</p>
+        } @else if (commitmentsStatus() === 'loading') {
+          <p class="card-row t-small" role="status">Loading…</p>
         }
-      </div>
-    </div>
-  }
+      }
+    </section>
+  </div>
 </div>
