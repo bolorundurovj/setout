@@ -6,6 +6,7 @@ interface Invocation {
   name: string;
   currency: string | null;
   offset?: number;
+  params?: Record<string, unknown>;
 }
 
 describe('HomeService', () => {
@@ -23,6 +24,7 @@ describe('HomeService', () => {
           name: fn.name,
           currency: params?.currency ?? null,
           offset: params?.offset,
+          params,
         });
         const result = reply(fn.name, params);
         if (result instanceof Error) {
@@ -59,6 +61,9 @@ describe('HomeService', () => {
     if (name === 'getHomeProjects') {
       return { rows: [], total: 0, limit: 100, offset: 0 };
     }
+    if (name === 'listAllDeliveries') {
+      return { items: [], total: 0, limit: 100, offset: 0, outstanding_amount: 0 };
+    }
     return { rows: [] };
   }
 
@@ -72,12 +77,23 @@ describe('HomeService', () => {
       'getHomeMonths',
       'getHomeProjects',
       'getHomeLatest',
+      'listAllDeliveries',
     ]);
     expect(service.summary()?.project_count).toBe(2);
     expect(service.months()?.currency_code).toBe('NGN');
     expect(service.projects()?.rows).toEqual([]);
     expect(service.recent()?.rows).toEqual([]);
+    expect(service.deliveries()?.items).toEqual([]);
     expect(service.error()).toBeNull();
+  });
+
+  it('requests outstanding deliveries by expected date', async () => {
+    const service = configure(stubReply);
+
+    await service.load();
+
+    const call = invocations.find((item) => item.name === 'listAllDeliveries');
+    expect(call?.params).toEqual({ outstanding_only: true, sort: 'expected', limit: 100 });
   });
 
   it('uses the server default currency, then requests it explicitly', async () => {
@@ -86,7 +102,8 @@ describe('HomeService', () => {
     await service.load();
 
     expect(invocations[0].currency).toBeNull();
-    expect(invocations.slice(1).map((call) => call.currency)).toEqual(['NGN', 'NGN', 'NGN']);
+    const sections = invocations.slice(1).filter((call) => call.name !== 'listAllDeliveries');
+    expect(sections.map((call) => call.currency)).toEqual(['NGN', 'NGN', 'NGN']);
     expect(service.currency()).toBe('NGN');
   });
 
@@ -97,7 +114,8 @@ describe('HomeService', () => {
 
     await service.selectCurrency('USD');
 
-    expect(invocations.map((call) => call.currency)).toEqual(['USD', 'USD', 'USD', 'USD']);
+    const calls = invocations.filter((call) => call.name !== 'listAllDeliveries');
+    expect(calls.map((call) => call.currency)).toEqual(['USD', 'USD', 'USD', 'USD']);
   });
 
   it('skips reloading when the selected currency is unchanged', async () => {
@@ -149,6 +167,131 @@ describe('HomeService', () => {
     expect(service.projects()?.rows.map((row) => row.id)).toEqual(['p1', 'p2', 'p3']);
     const projectCalls = invocations.filter((call) => call.name === 'getHomeProjects');
     expect(projectCalls.map((call) => call.offset)).toEqual([0, 2]);
+  });
+
+  it('loads notes, budgets and agreements for the projects on Home', async () => {
+    const service = configure((name, params) => {
+      if (name === 'getHomeProjects') {
+        return {
+          rows: [
+            { id: 'p1', budgeted_amount: 100 },
+            { id: 'p2', budgeted_amount: 0 },
+          ],
+          total: 2,
+          limit: 100,
+          offset: 0,
+        };
+      }
+      if (name === 'listProjects') {
+        return { items: [{ id: 'p1', notes: 'House' }], total: 1, limit: 100, offset: 0 };
+      }
+      if (name === 'getProjectBudget') {
+        return { project_id: params?.['project_id'], categories: [] };
+      }
+      if (name === 'listAgreements') {
+        return { items: [{ id: `a-${params?.['project_id']}` }], total: 1 };
+      }
+      return stubReply(name);
+    });
+
+    await service.load();
+
+    const budgetCalls = invocations.filter((call) => call.name === 'getProjectBudget');
+    expect(budgetCalls.map((call) => call.params?.['project_id'])).toEqual(['p1']);
+    const listCall = invocations.find((call) => call.name === 'listProjects');
+    expect(listCall?.params?.['include_archived']).toBeUndefined();
+    expect(service.projectDetails()?.map((row) => row.notes)).toEqual(['House']);
+    expect(service.budgets()?.map((row) => row.project_id)).toEqual(['p1']);
+    expect(service.agreements()?.map((row) => row.id)).toEqual(['a-p1', 'a-p2']);
+  });
+
+  it('keeps Home free of errors when a project detail request fails', async () => {
+    const service = configure((name) => {
+      if (name === 'getHomeProjects') {
+        return { rows: [{ id: 'p1', budgeted_amount: 100 }], total: 1, limit: 100, offset: 0 };
+      }
+      if (name === 'getProjectBudget' || name === 'listAgreements') {
+        return new Error('Not found');
+      }
+      if (name === 'listProjects') {
+        return { items: [], total: 0, limit: 100, offset: 0 };
+      }
+      return stubReply(name);
+    });
+
+    await service.load();
+
+    expect(service.error()).toBeNull();
+    expect(service.budgets()).toEqual([]);
+    expect(service.agreements()).toEqual([]);
+  });
+
+  it('names the vendor and payer of the latest expenses shown', async () => {
+    const rows = ['e1', 'e2', 'e3', 'e4', 'e5'].map((id) => ({ id }));
+    const expenses: Record<string, object> = {
+      e1: { id: 'e1', vendor_id: 'v1', paid_by_id: null, cost_type: 'labour', attachment_count: 0 },
+      e2: { id: 'e2', vendor_id: null, paid_by_id: 'u1', cost_type: null, attachment_count: 2 },
+      e3: { id: 'e3', vendor_id: 'v1', paid_by_id: null, cost_type: null, attachment_count: 0 },
+    };
+    const service = configure((name, params) => {
+      if (name === 'getHomeLatest') {
+        return { rows };
+      }
+      if (name === 'getExpense') {
+        return expenses[String(params?.['expense_id'])] ?? new Error('Not found');
+      }
+      if (name === 'getVendor') {
+        return { name: 'Kunle Bricklaying' };
+      }
+      if (name === 'getPerson') {
+        return { name: 'Aunty Ngozi' };
+      }
+      return stubReply(name);
+    });
+
+    await service.load();
+
+    const expenseCalls = invocations.filter((call) => call.name === 'getExpense');
+    expect(expenseCalls.length).toBe(4);
+    expect(invocations.filter((call) => call.name === 'getVendor').length).toBe(1);
+    expect(service.expenseDetails()).toEqual([
+      {
+        id: 'e1',
+        vendor: 'Kunle Bricklaying',
+        payer: null,
+        cost_type: 'labour',
+        attachment_count: 0,
+      },
+      { id: 'e2', vendor: null, payer: 'Aunty Ngozi', cost_type: null, attachment_count: 2 },
+      { id: 'e3', vendor: 'Kunle Bricklaying', payer: null, cost_type: null, attachment_count: 0 },
+    ]);
+    expect(service.error()).toBeNull();
+  });
+
+  it('loads the latest uncategorised expense of the alert project', async () => {
+    const service = configure((name) => {
+      if (name === 'getHomeSummary') {
+        return {
+          ...summary,
+          alerts: [{ kind: 'uncategorised', project_id: 'p1', detail: '1 expense', amount: 5 }],
+        };
+      }
+      if (name === 'listExpenses') {
+        return { items: [{ id: 'e9', spent_on: '2026-11-19' }], total: 1 };
+      }
+      return stubReply(name);
+    });
+
+    await service.load();
+
+    const call = invocations.find((item) => item.name === 'listExpenses');
+    expect(call?.params).toEqual({
+      project_id: 'p1',
+      uncategorised_only: true,
+      sort: 'recent',
+      limit: 1,
+    });
+    expect(service.uncategorised()?.spent_on).toBe('2026-11-19');
   });
 
   it('is loading until the summary arrives, then ready', async () => {

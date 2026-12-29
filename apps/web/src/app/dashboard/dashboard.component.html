@@ -1,171 +1,271 @@
-<app-topbar title="Home" [subtitle]="today">
-  <app-button variant="secondary" (pressed)="openProjects()">Projects</app-button>
-  <app-button (pressed)="newProject()">New Project</app-button>
+<app-topbar title="Home" [large]="true">
+  <span crumbs class="lbl today"
+    ><span class="wide-only">{{ today }}</span
+    ><span class="phone-only">{{ phoneToday }}</span></span
+  >
+  <span class="head-actions">
+    <app-button variant="secondary" (pressed)="newProject()">New Project</app-button>
+    <app-button (pressed)="newExpense()"><app-icon name="plus" />New Expense</app-button>
+  </span>
+  <a class="avatar" routerLink="/settings" aria-label="Settings">{{ initials() }}</a>
 </app-topbar>
 
 <div class="page">
-  <div class="intro">
-    <h1 class="t-display">{{ greeting() }}</h1>
-    <p class="prose">{{ summaryLine() }}</p>
-  </div>
-
   @if (home.error(); as error) {
-    <p class="banner warn t-small">{{ error }}</p>
+    <p class="banner warn" role="alert">{{ error }}</p>
   }
 
   @if (home.summary(); as summary) {
     @if (summary.project_count) {
-      @if (summary.currency_code) {
-        <div class="totals">
-          @if (hasMultipleCurrencies()) {
-            <div class="pills" role="group" aria-label="Currency">
-              @for (choice of currencies(); track choice.currency_code) {
-                <button
-                  type="button"
-                  class="pill t-micro"
-                  [class.selected]="isSelectedCurrency(choice)"
-                  [attr.aria-pressed]="isSelectedCurrency(choice)"
-                  (click)="showCurrency(choice)"
-                >
-                  {{ pillLabel(choice) }}
-                </button>
-              }
-            </div>
-          }
-          <div class="stats">
-            <div class="stat">
-              <span class="t-micro">Budgeted {{ summary.currency_code }}</span>
-              <span class="stat-value t-mono">{{ formatAmount(budgeted()) }}</span>
-            </div>
-            <div class="stat">
-              <span class="t-micro">Spent {{ summary.currency_code }}</span>
-              <span class="stat-value t-mono">{{ formatAmount(spent()) }}</span>
-            </div>
-            <div class="stat" [class.over-budget]="isOverBudget()">
-              <span class="t-micro">{{ remainingLabel() }} {{ summary.currency_code }}</span>
-              <span class="stat-value t-mono" [class.over-budget-text]="isOverBudget()">{{
-                formatAmount(remaining())
-              }}</span>
-            </div>
-            <div class="stat">
-              <span class="t-micro">Used</span>
-              <span class="stat-value t-mono">{{ usedLabel() }}</span>
-              <span class="meter">
-                <span class="meter-used" [style.width.%]="usedPercent()"></span>
-                <span class="meter-over" [style.width.%]="overBudgetPercent()"></span>
-              </span>
-            </div>
-          </div>
-        </div>
-      }
-
-      <p class="t-small caption">{{ currencyNote() }}</p>
-
-      @if (rows().length) {
-        <section class="block">
-          <h2 class="t-heading">Projects</h2>
-          @for (row of rows(); track row.id) {
-            <div class="project">
-              <button type="button" class="project-open" (click)="open(row)">
-                <span class="badge t-mono">{{ initials(row.name) }}</span>
-                <span class="project-text">
-                  <span class="project-name">{{ row.name }}</span>
-                  <span class="bar">
-                    <span class="bar-fill" [style.width.%]="rowFill(row)"></span>
-                    @if (rowIsOverBudget(row)) {
-                      <span
-                        class="bar-over-budget"
-                        [style.left.%]="rowFill(row)"
-                        [style.width.%]="rowOverBudgetPercent(row)"
-                      ></span>
-                    }
-                  </span>
-                  <span class="t-small muted">{{ countLabel(row) }}</span>
-                </span>
-              </button>
-              <span class="project-figures">
-                <span class="figure t-mono">{{ rowMoney(row, row.spent_amount) }}</span>
-                <span class="t-small" [class.over-budget-text]="rowIsOverBudget(row)">{{
-                  rowBudgetStatus(row)
-                }}</span>
-              </span>
-              <app-button variant="secondary" (pressed)="newExpense(row)">New Expense</app-button>
-            </div>
-          }
-        </section>
-      }
-
-      @if (bars().length) {
-        <section class="block">
-          <h2 class="t-heading">Expenses by Month, {{ summary.currency_code }}</h2>
-          <div class="chart" role="img" [attr.aria-label]="highestMonthCaption()">
-            @for (bar of bars(); track bar.month) {
-              <span class="column" [title]="barTitle(bar)">
-                <span class="column-figure t-mono">{{ bar.figure }}</span>
-                <span class="column-track">
-                  <span
-                    class="column-fill"
-                    [class.highest]="bar.highest"
-                    [style.height.%]="bar.height"
-                  ></span>
-                </span>
-                <span class="column-label t-micro">{{ bar.label }}</span>
-              </span>
-            }
-          </div>
-          <p class="t-small caption">{{ highestMonthCaption() }}</p>
-        </section>
-      }
-
-      @if (alerts().length) {
-        <section class="block">
-          <h2 class="t-heading">Needs Attention {{ alerts().length }}</h2>
-          <div class="alerts">
-            @for (alert of alerts(); track alert.kind) {
+      @if (hasMultipleCurrencies()) {
+        <div class="currencies">
+          <div class="pills" role="group" aria-label="Currency">
+            @for (choice of currencies(); track choice.currency_code) {
               <button
                 type="button"
-                class="alert"
-                [class.urgent]="alert.urgent"
-                (click)="openAlert(alert)"
+                class="chip"
+                [attr.aria-pressed]="isSelectedCurrency(choice)"
+                (click)="showCurrency(choice)"
               >
-                <span class="alert-text">
-                  <span class="alert-title">{{ alert.title }}</span>
-                  <span class="alert-detail">{{ alert.detail }}</span>
-                </span>
-                <span class="alert-amount t-mono">{{ alertMoney(alert) }}</span>
+                {{ pillLabel(choice) }}
               </button>
+            }
+          </div>
+          <p class="sub">{{ currencyNote() }}</p>
+        </div>
+      }
+
+      @if (summary.currency_code) {
+        <section class="stat-grid totals" aria-label="Totals">
+          <div class="card stat">
+            <span class="lbl">Spent, All Projects</span>
+            <span class="t-figure">{{ money(spent()) }}</span>
+            <span class="sub">{{ spentNote() }}</span>
+          </div>
+          <div class="card stat">
+            <span class="lbl">Budgeted</span>
+            <span class="t-figure">{{ money(budgeted()) }}</span>
+            <span class="sub">{{ budgetedNote() }}</span>
+          </div>
+          <div class="card stat" [class.over]="isOverBudget()">
+            <span class="lbl">{{ remainingLabel() }}</span>
+            <span class="t-figure">{{ money(remaining()) }}</span>
+            <span class="sub">{{ usedLabel() || 'No budget set' }}</span>
+          </div>
+          <div class="card stat">
+            <span class="lbl">Deliveries Due</span>
+            <span class="t-figure">{{ deliveriesCount() }}</span>
+            @if (deliveriesNote()) {
+              <span class="sub">{{ deliveriesNote() }}</span>
             }
           </div>
         </section>
       }
 
-      @if (recent().length) {
-        <section class="block">
-          <h2 class="t-heading">Recent Expenses</h2>
-          <div class="recent">
-            @for (row of recent(); track row.id) {
-              <button type="button" class="expense" (click)="openExpense(row)">
-                <span class="t-mono date">{{ formatDate(row) }}</span>
-                <span class="expense-text">
-                  <span class="t-body">{{ row.description }}</span>
-                  <span class="t-small muted">{{ expenseLocation(row) }}</span>
+      @if (lead(); as row) {
+        <section class="card summary-card" aria-label="Project Summary">
+          <div class="summary-top">
+            <a class="stretched name" [routerLink]="['/projects', row.id]">{{ row.name }}</a>
+            @if (rowIsOverBudget(row)) {
+              <span class="tag danger">Over Budget</span>
+            } @else if (rowIsNearBudget(row)) {
+              <span class="tag warn">Near Budget</span>
+            }
+          </div>
+          <div class="summary-figures">
+            <span class="t-figure">{{ rowMoney(row, row.spent_amount) }}</span>
+            @if (row.budgeted_amount) {
+              <span class="sub num">of {{ rowMoney(row, row.budgeted_amount) }}</span>
+            }
+          </div>
+          @if (row.budgeted_amount) {
+            <span class="meter summary-meter" aria-hidden="true">
+              <span [class.near]="rowIsNearBudget(row)" [style.width.%]="rowFill(row)"></span>
+              <span class="over" [style.width.%]="rowOverBudgetPercent(row)"></span>
+            </span>
+            <span
+              class="summary-status num"
+              [class.danger]="rowIsOverBudget(row)"
+              [class.warn]="rowIsNearBudget(row)"
+              >{{ rowBudgetStatus(row) }}</span
+            >
+          } @else {
+            <span class="summary-status">
+              No budget set ·
+              <a class="raised" [routerLink]="['/projects', row.id, 'budget']">Set a Budget</a>
+            </span>
+          }
+        </section>
+      }
+
+      <div class="split">
+        <section class="card list main-col projects" aria-labelledby="home-projects">
+          <div class="card-head">
+            <h2 id="home-projects" class="h2">Projects</h2>
+            <a routerLink="/projects">View All</a>
+          </div>
+          @for (row of rows(); track row.id) {
+            <div class="card-row project">
+              <div class="project-top">
+                <span class="initials" [class.neutral]="isEmptyProject(row)" aria-hidden="true">{{
+                  nameInitials(row.name)
+                }}</span>
+                <span class="project-text">
+                  <a class="stretched name" [routerLink]="['/projects', row.id]">{{ row.name }}</a>
+                  <span class="sub">{{ rowLine(row) }}</span>
                 </span>
-                <span class="figure t-mono">{{ rowMoney(row, row.amount) }}</span>
-              </button>
+                @if (row.budgeted_amount) {
+                  <span class="project-figures">
+                    <span class="figure num">{{ rowMoney(row, row.spent_amount) }}</span>
+                    <span class="sub num">of {{ rowMoney(row, row.budgeted_amount) }}</span>
+                  </span>
+                } @else {
+                  @if (row.expense_count) {
+                    <span class="figure num">{{ rowMoney(row, row.spent_amount) }}</span>
+                  }
+                  <a class="raised set-budget" [routerLink]="['/projects', row.id, 'budget']"
+                    >Set a Budget</a
+                  >
+                }
+              </div>
+              @if (row.budgeted_amount) {
+                <div class="project-meter">
+                  <span class="meter" aria-hidden="true">
+                    <span [class.near]="rowIsNearBudget(row)" [style.width.%]="rowFill(row)"></span>
+                    <span class="over" [style.width.%]="rowOverBudgetPercent(row)"></span>
+                  </span>
+                  <span
+                    class="percent num"
+                    [class.danger]="rowIsOverBudget(row)"
+                    [class.warn]="rowIsNearBudget(row)"
+                    >{{ rowPercent(row) }}%<span class="visually-hidden">
+                      of budget used</span
+                    ></span
+                  >
+                </div>
+              }
+            </div>
+          } @empty {
+            <p class="card-row sub">Loading projects…</p>
+          }
+        </section>
+
+        <section class="attention side-col" aria-labelledby="home-attention">
+          <h2 id="home-attention" class="h2">Needs Attention</h2>
+          <div class="card list">
+            @for (item of attention(); track item.key) {
+              <a class="card-row attention-row" [routerLink]="item.link" [queryParams]="item.query">
+                <span class="dot" [class]="item.tone" aria-hidden="true"></span>
+                @if (item.short; as short) {
+                  <span class="attention-text wide-only">
+                    <span class="attention-title">{{ item.title }}</span>
+                    <span class="sub num">{{ item.detail }}</span>
+                  </span>
+                  <span class="attention-text phone-only">
+                    <span class="attention-title">{{ short.title }}</span>
+                    <span class="sub num">{{ short.detail }}</span>
+                  </span>
+                } @else {
+                  <span class="attention-text">
+                    <span class="attention-title">{{ item.title }}</span>
+                    @if (item.detail) {
+                      <span class="sub num">{{ item.detail }}</span>
+                    }
+                  </span>
+                }
+                <app-icon class="chevron" name="chevron-right" />
+              </a>
+            } @empty {
+              <p class="card-row sub">Nothing needs attention.</p>
             }
           </div>
         </section>
-      }
+      </div>
+
+      <div class="split">
+        <section class="latest main-col" aria-labelledby="home-latest">
+          <div class="card-head">
+            <h2 id="home-latest" class="h2">Latest Expenses</h2>
+            @if (allExpensesLink(); as link) {
+              <a [routerLink]="link"
+                ><span class="wide-only">All Expenses</span
+                ><span class="phone-only">See All</span></a
+              >
+            }
+          </div>
+          @if (recent().length) {
+            <table class="t">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-expense">Expense</th>
+                  <th scope="col" class="col-category">Category</th>
+                  <th scope="col" class="col-date">Date</th>
+                  <th scope="col" class="col-amount r">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of recent(); track row.id) {
+                  <tr [class.flag]="!row.category_name">
+                    <th scope="row" class="expense">
+                      <a
+                        class="stretched"
+                        [routerLink]="['/projects', row.project_id, 'expenses']"
+                        [queryParams]="expenseQuery(row)"
+                        >{{ row.description }}</a
+                      >
+                      @if (expenseLine(row); as line) {
+                        <span class="sub expense-line wide-only">{{ line }}</span>
+                      }
+                      <span class="sub expense-line phone-only">{{ expensePhoneLine(row) }}</span>
+                    </th>
+                    <td class="category">{{ categoryLabel(row) }}</td>
+                    <td class="date num muted">{{ formatDate(row) }}</td>
+                    <td class="amount num r">{{ rowMoney(row, row.amount) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="card-row sub">No expenses yet.</p>
+          }
+        </section>
+
+        @if (bars().length) {
+          <section class="card months side-col" aria-labelledby="home-months">
+            <div class="months-head">
+              <h2 id="home-months" class="h2">Spending by Month</h2>
+              <span class="sub">{{ monthsCaption() }}</span>
+            </div>
+            <div class="chart" role="img" [attr.aria-label]="chartLabel()">
+              @for (bar of bars(); track bar.month) {
+                <span class="column" [title]="barTitle(bar)">
+                  <span class="column-figure num" [class.current]="bar.current">{{
+                    bar.figure
+                  }}</span>
+                  <span
+                    class="column-fill"
+                    [class.current]="bar.current"
+                    [style.height]="fillHeight(bar)"
+                  ></span>
+                </span>
+              }
+            </div>
+            <div class="column-labels" aria-hidden="true">
+              @for (bar of bars(); track bar.month) {
+                <span [class.current]="bar.current">{{ bar.label }}</span>
+              }
+            </div>
+          </section>
+        }
+      </div>
     } @else {
-      <div class="card">
+      <div class="card empty">
         <p class="t-body">No projects yet.</p>
-        <p class="t-small">Create a project to start tracking expenses.</p>
-        <div class="actions">
-          <app-button (pressed)="newProject()">New Project</app-button>
-        </div>
+        <p class="sub">Create a project to start tracking expenses.</p>
+        <app-button (pressed)="newProject()">New Project</app-button>
       </div>
     }
   } @else if (home.status() !== 'error') {
-    <p class="t-small muted">Loading…</p>
+    <p class="sub" role="status">Loading…</p>
   }
 </div>
