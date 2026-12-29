@@ -1,62 +1,62 @@
-import { Component, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
-import { AuthService } from './auth.service';
-import { ButtonComponent } from '../ui/button.component';
-import { LogoComponent } from '../ui/logo.component';
+import { AuthService, rememberedName } from './auth.service';
+import { AuthFrameComponent } from './auth-frame.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ButtonComponent, LogoComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, RouterModule, AuthFrameComponent],
   template: `
-    <div class="auth-container">
-      <form class="auth-box" (ngSubmit)="onSubmit()">
-        <div class="header">
-          <app-logo [size]="44" />
-          <div class="header-text">
-            <div class="t-display">Setout</div>
-            <h1 class="t-small">Sign In</h1>
-          </div>
+    <app-auth-frame>
+      <form class="auth-form" (ngSubmit)="onSubmit()">
+        <div class="head">
+          <h1 class="title">Sign In</h1>
+          <span class="sub lead">{{ greeting }}</span>
         </div>
 
-        <div class="form-group">
-          <label class="t-micro" for="login-passphrase">Passphrase</label>
+        <div class="field">
+          <label for="login-passphrase">Passphrase</label>
           <input
             type="password"
             id="login-passphrase"
             name="passphrase"
+            class="in tall"
             autocomplete="current-password"
+            [attr.aria-invalid]="authService.error() ? 'true' : null"
+            [attr.aria-describedby]="authService.error() ? 'login-error' : null"
             [(ngModel)]="passphrase"
-            placeholder="••••••••••"
-            class="input-field"
           />
+          @if (authService.error()) {
+            <span id="login-error" role="alert" class="field-error">
+              {{ authService.error() }}
+            </span>
+          }
         </div>
 
-        <app-button
-          size="large"
-          class="block"
-          [disabled]="!passphrase()"
-          [loading]="authService.loading()"
+        <button
           type="submit"
+          class="btn submit"
+          [disabled]="!passphrase() || authService.loading()"
+          [attr.aria-busy]="authService.loading() || null"
         >
           {{ authService.loading() ? 'Signing in…' : 'Sign In' }}
-        </app-button>
+        </button>
 
-        @if (authService.error()) {
-          <div role="alert" class="error-msg t-small">
-            {{ authService.error() }}
-          </div>
-        }
+        <p class="note">
+          Forgot it? Reset the passphrase from the server with
+          <code>make reset-passphrase</code>.
+        </p>
 
-        <div class="footer">
-          <div class="t-small">
+        @if (!authService.isSetUp()) {
+          <p class="sub switch">
             First time using Setout? <a routerLink="/setup" class="link">Set Up Setout</a>
-          </div>
-        </div>
+          </p>
+        }
       </form>
-    </div>
+    </app-auth-frame>
   `,
   styles: [
     `
@@ -64,55 +64,66 @@ import { LogoComponent } from '../ui/logo.component';
         flex: 1;
         display: flex;
       }
-      .auth-container {
+
+      app-auth-frame {
         flex: 1;
-        display: flex;
-        justify-content: center;
-        padding: 56px 24px;
       }
-      /* Auto margins centre the box without clipping its top when it is taller than the
-         viewport, which align-items: center does not. */
-      .auth-box {
-        width: 100%;
-        max-width: 360px;
-        margin: auto 0;
+
+      .auth-form {
+        max-width: 380px;
+        margin: 0 auto;
         display: flex;
         flex-direction: column;
         gap: 20px;
       }
-      .header {
+
+      .head {
         display: flex;
-        align-items: center;
-        gap: 13px;
+        flex-direction: column;
+        gap: 6px;
       }
-      h1 {
+
+      .title {
         margin: 0;
+        font: 600 30px/normal var(--font-head);
+        color: var(--ink);
       }
-      .header-text {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
+
+      .submit {
+        width: 100%;
+        height: 50px;
+        font-size: 15px;
       }
-      .form-group {
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
+
+      .lead {
+        font-size: 14px;
       }
-      .error-msg {
-        color: var(--danger);
-        text-align: center;
+
+      .tall {
+        height: 50px;
       }
-      .footer {
-        border-top: 1px solid var(--hairline);
-        padding-top: 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
+
+      .note {
+        margin: 0;
+        padding: 12px 14px;
+        border: 1px solid var(--rule);
+        border-radius: var(--radius-control);
+        background: var(--surface);
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--ink-2);
       }
-      @media (max-width: 599px) {
-        .auth-container {
-          padding: 24px 16px;
-        }
+
+      code {
+        padding: 1px 6px;
+        border-radius: 6px;
+        background: var(--canvas);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
+      .switch {
+        margin: 0;
       }
     `,
   ],
@@ -122,6 +133,8 @@ export class LoginComponent {
 
   authService = inject(AuthService);
   router = inject(Router);
+
+  readonly greeting = rememberedName() ? `Welcome back, ${rememberedName()}` : 'Welcome back.';
 
   async onSubmit() {
     if (!this.passphrase()) return;

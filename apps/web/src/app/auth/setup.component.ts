@@ -1,104 +1,118 @@
-import { Component, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { Router } from '@angular/router';
 import { AuthService } from './auth.service';
-import { ButtonComponent } from '../ui/button.component';
+import { AuthFrameComponent } from './auth-frame.component';
+import { IconComponent } from '../ui/icon.component';
 import { ToastService } from '../toast.service';
+
+const MIN_LENGTH = 8;
 
 @Component({
   selector: 'app-setup',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ButtonComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, AuthFrameComponent, IconComponent],
   template: `
-    <div class="setup-container">
-      <form class="setup-box" (ngSubmit)="onSubmit()">
-        <div class="header">
-          <h1 class="t-display">Set Up Setout</h1>
-          <div class="t-body" style="color: var(--ink-2)">Create your account.</div>
+    <app-auth-frame>
+      <form class="auth-form" (ngSubmit)="onSubmit()">
+        <div class="head">
+          <span class="lbl">First run</span>
+          <h1 class="title">Set Up Setout</h1>
+          <span class="sub lead">One account with a passphrase. No email needed.</span>
         </div>
 
-        <div class="form-section">
-          <div class="form-group">
-            <label class="t-micro" for="setup-name">Account Name</label>
-            <input
-              type="text"
-              id="setup-name"
-              name="name"
-              autocomplete="name"
-              [(ngModel)]="name"
-              placeholder="Your name"
-              class="input-field"
-            />
-          </div>
-          <div class="form-group">
-            <label class="t-micro" for="setup-email">Email (Optional)</label>
-            <input
-              type="email"
-              id="setup-email"
-              name="email"
-              autocomplete="email"
-              [(ngModel)]="email"
-              placeholder="you@example.com"
-              class="input-field"
-            />
-          </div>
-          <div class="form-group">
-            <label class="t-micro" for="setup-passphrase">Passphrase</label>
-            <input
-              type="password"
-              id="setup-passphrase"
-              name="passphrase"
-              autocomplete="new-password"
-              [(ngModel)]="passphrase"
-              placeholder="••••••••••"
-              class="input-field"
-            />
-          </div>
-          <div class="form-group">
-            <label class="t-micro" for="setup-confirmPassphrase">Confirm Passphrase</label>
-            <input
-              type="password"
-              id="setup-confirmPassphrase"
-              name="confirmPassphrase"
-              autocomplete="new-password"
-              [(ngModel)]="confirmPassphrase"
-              placeholder="••••••••••"
-              class="input-field"
-            />
-          </div>
-
-          <div class="info-box t-small">
-            Use at least 8 characters. Use this passphrase to sign in on other devices.
-          </div>
+        <div class="field">
+          <label for="setup-name">Account Name</label>
+          <input
+            type="text"
+            id="setup-name"
+            name="name"
+            class="in"
+            autocomplete="name"
+            [(ngModel)]="name"
+          />
         </div>
-        <app-button
-          size="large"
-          class="block"
-          [disabled]="!isValid()"
-          [loading]="authService.loading()"
-          type="submit"
-        >
-          {{ authService.loading() ? 'Setting up…' : 'Create Account' }}
-        </app-button>
+        <div class="field">
+          <label for="setup-email">Email <span class="optional">&middot; Optional</span></label>
+          <input
+            type="email"
+            id="setup-email"
+            name="email"
+            class="in"
+            autocomplete="email"
+            placeholder="you@example.com"
+            [(ngModel)]="email"
+          />
+        </div>
+        <div class="field">
+          <label for="setup-passphrase">Passphrase</label>
+          <input
+            type="password"
+            id="setup-passphrase"
+            name="passphrase"
+            class="in"
+            autocomplete="new-password"
+            aria-describedby="setup-checks"
+            [(ngModel)]="passphrase"
+          />
+        </div>
+        <div class="field">
+          <label for="setup-confirmPassphrase">Confirm Passphrase</label>
+          <input
+            type="password"
+            id="setup-confirmPassphrase"
+            name="confirmPassphrase"
+            class="in"
+            autocomplete="new-password"
+            aria-describedby="setup-checks"
+            [attr.aria-invalid]="passphraseMismatch() ? 'true' : null"
+            [(ngModel)]="confirmPassphrase"
+          />
+        </div>
+
+        <div id="setup-checks" class="checks">
+          <span class="check" [class.met]="longEnough()">
+            @if (longEnough()) {
+              <app-icon name="check" [size]="14" />
+            } @else {
+              <span class="pending" aria-hidden="true"></span>
+            }
+            At least 8 characters
+          </span>
+          @if (passphraseMismatch()) {
+            <span class="check bad" role="alert">
+              <app-icon name="x" [size]="14" />
+              Passphrases do not match
+            </span>
+          } @else {
+            <span class="check" [class.met]="matches()">
+              @if (matches()) {
+                <app-icon name="check" [size]="14" />
+              } @else {
+                <span class="pending" aria-hidden="true"></span>
+              }
+              Passphrases match
+            </span>
+          }
+        </div>
 
         @if (authService.error()) {
-          <div role="alert" class="error-msg t-small">
-            {{ authService.error() }}
-          </div>
-        }
-        @if (passphraseMismatch()) {
-          <div role="alert" class="error-msg t-small">Passphrases do not match.</div>
+          <p role="alert" class="field-error">{{ authService.error() }}</p>
         }
 
-        <div class="footer">
-          <div class="t-small">
-            Already have an account?
-            <a routerLink="/login" class="link">Sign in</a>
-          </div>
-        </div>
+        <button
+          type="submit"
+          class="btn submit"
+          [disabled]="!isValid() || authService.loading()"
+          [attr.aria-busy]="authService.loading() || null"
+        >
+          {{ authService.loading() ? 'Setting up…' : 'Create Account' }}
+        </button>
+
+        <span class="sub">Use this passphrase to sign in on your other devices.</span>
       </form>
-    </div>
+    </app-auth-frame>
   `,
   styles: [
     `
@@ -106,62 +120,85 @@ import { ToastService } from '../toast.service';
         flex: 1;
         display: flex;
       }
-      .setup-container {
+
+      app-auth-frame {
         flex: 1;
-        display: flex;
-        justify-content: center;
-        padding: 48px 24px;
       }
-      /* Auto margins centre the box without clipping its top when it is taller than the
-         viewport, which align-items: center does not. */
-      .setup-box {
-        width: 100%;
-        max-width: 560px;
-        margin: auto 0;
+
+      .auth-form {
         display: flex;
         flex-direction: column;
-        gap: 22px;
+        gap: 18px;
       }
-      h1 {
-        margin: 0;
-      }
-      .header {
+
+      .head {
         display: flex;
         flex-direction: column;
         gap: 6px;
       }
-      .form-section {
+
+      .title {
+        margin: 0;
+        font: 600 30px/normal var(--font-head);
+        color: var(--ink);
+      }
+
+      .submit {
+        width: 100%;
+        height: 50px;
+        font-size: 15px;
+      }
+
+      .lead {
+        font-size: 14px;
+      }
+
+      .optional {
+        font-weight: 400;
+        color: var(--ink-3);
+      }
+
+      .checks {
         display: flex;
-        flex-direction: column;
-        gap: 16px;
+        flex-wrap: wrap;
+        gap: 8px 16px;
       }
-      .form-group {
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
+
+      .check {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        line-height: 16px;
+        color: var(--ink-3);
       }
-      .info-box {
-        border: 1px solid var(--rule);
-        background: var(--field);
-        border-radius: 12px;
-        padding: 14px 16px;
-        color: var(--ink-2);
+
+      .pending {
+        width: 14px;
+        height: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
-      .error-msg {
-        color: var(--danger);
-        text-align: center;
+
+      .pending::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--ink-4);
       }
-      @media (max-width: 599px) {
-        .setup-container {
-          padding: 24px 16px;
-        }
+
+      .check.met {
+        color: var(--ok-ink);
       }
-      .footer {
-        border-top: 1px solid var(--hairline);
-        padding-top: 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
+
+      .check.bad {
+        color: var(--danger-ink);
+      }
+
+      .field-error {
+        margin: 0;
       }
     `,
   ],
@@ -177,6 +214,11 @@ export class SetupComponent {
 
   toast = inject(ToastService);
 
+  readonly longEnough = computed(() => this.passphrase().length >= MIN_LENGTH);
+  readonly matches = computed(
+    () => this.passphrase().length > 0 && this.passphrase() === this.confirmPassphrase(),
+  );
+
   passphraseMismatch() {
     return (
       this.passphrase() &&
@@ -189,7 +231,7 @@ export class SetupComponent {
     return (
       this.name().trim() &&
       this.passphrase() &&
-      this.passphrase().length >= 8 &&
+      this.passphrase().length >= MIN_LENGTH &&
       this.confirmPassphrase() === this.passphrase()
     );
   }

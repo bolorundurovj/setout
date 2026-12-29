@@ -1,9 +1,9 @@
 import {
   Component,
-  DestroyRef,
   ElementRef,
   HostListener,
   afterRenderEffect,
+  computed,
   effect,
   inject,
   signal,
@@ -14,8 +14,10 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { AuthService } from './auth/auth.service';
 import { CountsService } from './counts.service';
+import { NewExpenseSheetComponent } from './expenses/new-expense-sheet.component';
+import { NewExpenseService } from './expenses/new-expense.service';
+import { QuickOpenComponent } from './search/quick-open.component';
 import { ToastService } from './toast.service';
-import { debounce } from './ui/debounce';
 import { IconComponent, type IconName } from './ui/icon.component';
 import { LogoComponent } from './ui/logo.component';
 import { ToastComponent } from './ui/toast.component';
@@ -40,6 +42,8 @@ interface NavItem {
     RouterLinkActive,
     RouterOutlet,
     LogoComponent,
+    NewExpenseSheetComponent,
+    QuickOpenComponent,
     ToastComponent,
   ],
   templateUrl: './app.html',
@@ -54,18 +58,21 @@ export class App {
   private readonly sidebar = viewChild<ElementRef<HTMLElement>>('sidebar');
   private returnFocus: HTMLElement | null = null;
   private focusedOpen = false;
-  readonly query = signal('');
   private readonly router = inject(Router);
-  readonly host = location.host;
-  private readonly debouncedSearch = debounce<string>((term) => {
-    const cleaned = term.trim();
-    if (!cleaned && !this.router.url.startsWith('/search')) {
-      return;
-    }
-    void this.router.navigate(cleaned ? ['/search'] : ['/'], {
-      queryParams: cleaned ? { q: cleaned } : {},
-    });
-  });
+  readonly newExpense = inject(NewExpenseService);
+  readonly host = location.hostname;
+  readonly quickOpen = signal(false);
+  private quickOpenReturn: HTMLElement | null = null;
+
+  readonly userName = computed(() => this.auth.user()?.name || 'Owner');
+  readonly initials = computed(() =>
+    this.userName()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0]?.toUpperCase() ?? '')
+      .join(''),
+  );
 
   readonly appNav: NavItem[] = [
     { key: 'home', name: 'Home', icon: 'home', path: '/', badge: () => '', exact: true },
@@ -104,7 +111,6 @@ export class App {
       path: '/people',
       badge: () => this.badgeLabel(this.counts.people()),
     },
-    { key: 'settings', name: 'Settings', icon: 'settings', path: '/settings', badge: () => '' },
   ];
 
   constructor() {
@@ -143,8 +149,6 @@ export class App {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.closeNav());
-
-    inject(DestroyRef).onDestroy(() => this.debouncedSearch.cancel());
   }
 
   @HostListener('document:keydown.escape')
@@ -156,19 +160,42 @@ export class App {
     return total > 0 ? String(total) : '';
   }
 
-  onQuery(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
-    this.query.set(value);
-    this.debouncedSearch.call(value);
+  openQuickOpen(): void {
+    this.closeNav();
+    this.quickOpenReturn = document.activeElement as HTMLElement | null;
+    this.quickOpen.set(true);
   }
 
-  onSearch(): void {
-    this.debouncedSearch.cancel();
-    const term = this.query().trim();
-    if (!term) return;
-    void this.router.navigate(['/search'], {
-      queryParams: term ? { q: term } : {},
-    });
+  closeQuickOpen(): void {
+    this.quickOpen.set(false);
+    const target = this.quickOpenReturn;
+    this.quickOpenReturn = null;
+    if (target?.isConnected) {
+      queueMicrotask(() => target.focus());
+    }
+  }
+
+  // N opens New Expense and / opens quick open, except while typing, composing,
+  // holding a modifier or working in an open dialog.
+  @HostListener('document:keydown', ['$event'])
+  onShortcut(event: KeyboardEvent): void {
+    if (!this.auth.isAuthenticated() || event.defaultPrevented || event.isComposing) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+    )
+      return;
+    if (document.querySelector('dialog[open]')) return;
+    if (event.key === '/') {
+      event.preventDefault();
+      this.openQuickOpen();
+    } else if ((event.key === 'n' || event.key === 'N') && !event.shiftKey) {
+      event.preventDefault();
+      this.closeNav();
+      this.newExpense.open();
+    }
   }
 
   toggleNav(): void {

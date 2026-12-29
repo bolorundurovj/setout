@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { Backup, Install } from '@setout/api-client';
+import { Api, type Backup, type HomeSummary, type Install } from '@setout/api-client';
 import { AuthService } from '../auth/auth.service';
 import { ProjectService } from '../projects/project.service';
 import { ThemeService } from '../theme.service';
@@ -47,8 +47,14 @@ describe('SettingsComponent', () => {
   let defaultCurrencies: string[];
   let defaultCurrencyResult: boolean;
   let currencies: { code: string; name: string; exponent: number }[];
+  let homeSummary: Partial<HomeSummary>;
   let fixture: ReturnType<typeof TestBed.createComponent<SettingsComponent>>;
   let installStatus: RequestStatus;
+  let logoutResult: boolean;
+
+  beforeEach(() => {
+    homeSummary = { currencies: [], currency_code: null };
+  });
 
   function render(
     installation: Install | null = install(),
@@ -62,6 +68,7 @@ describe('SettingsComponent', () => {
     appearances = [];
     loads = 0;
     renameResult = true;
+    logoutResult = true;
     passphraseResult = true;
     exportResult = backup();
     restoreResult = { row_counts: { project: 2 }, signed_out: true };
@@ -80,12 +87,14 @@ describe('SettingsComponent', () => {
       imports: [SettingsComponent],
       providers: [
         provideRouter([]),
+        { provide: Api, useValue: { invoke: async () => homeSummary } },
         {
           provide: AuthService,
           useValue: {
             user: () => ({ id: 'u1', name: 'Vee', email: null, base_currency: defaultCurrency }),
             error: () => authError,
             checkStatus: async () => undefined,
+            logout: async () => logoutResult,
             rename: async (name: string) => {
               renamed.push(name);
               return renameResult;
@@ -207,7 +216,7 @@ describe('SettingsComponent', () => {
   it('describes the appearance setting when following the system', async () => {
     const component = await ready();
     expect(component.appearanceNote()).toContain('Follows your device setting');
-    expect(component.appearanceNote()).toContain('dark');
+    expect(component.appearanceNote()).toContain('Dark now');
   });
 
   it('passes the appearance choice to the theme', async () => {
@@ -449,7 +458,7 @@ describe('SettingsComponent', () => {
   it('renders both backup buttons compact and opens the file picker', async () => {
     const component = await ready();
     const element = fixture.nativeElement as HTMLElement;
-    const buttons = element.querySelectorAll('app-button .btn');
+    const buttons = element.querySelectorAll('.backup .actions app-button .btn');
     expect(buttons.length).toBe(2);
     expect([...buttons].map((b) => b.className.includes('btn-compact'))).toEqual([true, true]);
 
@@ -476,7 +485,40 @@ describe('SettingsComponent', () => {
     expect(component.currencyChips().map((chip) => chip.value)).toEqual(['NGN', 'USD']);
     expect(component.currencyChips()[0].label).toBe('NGN Nigerian naira');
     expect(component.defaultCurrency()).toBe('');
-    expect(component.currencyNote()).toContain('shown first on Home');
+    expect(component.currencyNote()).toContain('Choose the currency Home totals use');
+  });
+
+  it('offers the currencies projects use as segments, plus the saved one', async () => {
+    homeSummary = {
+      currencies: [{ currency_code: 'NGN', currency_exponent: 2, project_count: 2 }],
+      currency_code: 'NGN',
+    };
+    const component = render(install(), 'Could not save the account name.', 'USD');
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(component.currencyOptions().map((option) => option.value)).toEqual(['NGN', 'USD']);
+    expect(component.defaultCurrency()).toBe('USD');
+    expect(component.showPicker()).toBe(false);
+
+    component.otherCurrency.set(true);
+    expect(component.showPicker()).toBe(true);
+  });
+
+  it('marks the currency Home falls back to while none is saved', async () => {
+    homeSummary = {
+      currencies: [{ currency_code: 'NGN', currency_exponent: 2, project_count: 1 }],
+      currency_code: 'NGN',
+    };
+    const component = render();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(component.defaultCurrency()).toBe('NGN');
+    expect(component.currencyNote()).toContain('Home totals use this currency');
+    const segment = (fixture.nativeElement as HTMLElement).querySelector(
+      '[aria-label="Home Currency"] [aria-checked="true"]',
+    );
+    expect(segment?.textContent?.trim()).toBe('NGN');
   });
 
   it('saves the selected default currency and confirms it', async () => {
@@ -492,7 +534,7 @@ describe('SettingsComponent', () => {
     const component = render(install(), 'Could not save the account name.', 'NGN');
 
     expect(component.defaultCurrency()).toBe('NGN');
-    expect(component.currencyNote()).toContain('NGN is shown first on Home');
+    expect(component.currencyNote()).toContain('Home totals use this currency');
   });
 
   it('shows an error when the default currency fails to save', async () => {
@@ -502,5 +544,70 @@ describe('SettingsComponent', () => {
     await component.selectDefaultCurrency('USD');
 
     expect(toasts.at(-1)?.type).toBe('error');
+  });
+
+  it('signs out of this device and returns to sign in', async () => {
+    const component = render();
+
+    await component.signOut();
+
+    expect(navigations).toEqual([['/login']]);
+  });
+
+  it('stays on Settings and reports an error when sign out fails', async () => {
+    const component = render();
+    logoutResult = false;
+
+    await component.signOut();
+
+    expect(navigations).toEqual([]);
+    expect(toasts.at(-1)?.type).toBe('error');
+  });
+
+  it('shows the version and host above the title', () => {
+    const component = render();
+    expect(component.eyebrow()).toContain('Setout 0.4.0 · self-hosted at');
+  });
+
+  it('offers the appearance choices as a radio group', () => {
+    render();
+    const radios = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+        '[aria-labelledby="settings-appearance"] [role="radio"]',
+      ),
+    ];
+    expect(radios.map((radio) => radio.textContent?.trim())).toEqual([
+      'Light',
+      'Dark',
+      'Match System',
+    ]);
+    expect(radios[2].getAttribute('aria-checked')).toBe('true');
+
+    radios[1].click();
+    expect(appearances).toEqual(['dark']);
+  });
+
+  it('accepts a version change with a switch', async () => {
+    const component = await ready();
+    component.selectedBackup.set({
+      name: 'backup.json',
+      bytes: 2048,
+      backup: backup({ app_version: '0.2.0' }),
+    });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('input[type="checkbox"]')).toBeNull();
+    element.querySelector<HTMLButtonElement>('[role="switch"]')!.click();
+
+    expect(component.versionAccepted()).toBe(true);
+    expect(component.canRestore()).toBe(true);
+  });
+
+  it('labels the last change, or says there has been none', async () => {
+    expect((await ready()).lastChangedLabel()).toMatch(/^Last changed /);
+    expect((await ready(install({ data_changed_at: null }))).lastChangedLabel()).toBe(
+      'No changes yet',
+    );
   });
 });

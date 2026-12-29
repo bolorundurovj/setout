@@ -1,36 +1,89 @@
-<app-topbar title="Search" [subtitle]="summary()">
-  <app-button variant="secondary" (pressed)="exitSearch()">Home</app-button>
-</app-topbar>
+<app-topbar title="Search" />
 
 <div class="page">
+  <div class="head">
+    <label class="query">
+      <app-icon name="search" [size]="20" />
+      <input
+        #field
+        type="search"
+        aria-label="Search Setout"
+        placeholder="Search projects, expenses, vendors…"
+        autocomplete="off"
+        [value]="term()"
+        (input)="onInput($event)"
+      />
+    </label>
+    <span class="sub" role="status">
+      @if (search.loading()) {
+        Searching…
+      } @else {
+        {{ summary() }}
+      }
+    </span>
+  </div>
+
   @if (search.error(); as error) {
-    <p class="banner warn t-small">{{ error }}</p>
+    <p class="banner warn" role="alert">{{ error }}</p>
   }
 
-  @if (search.loading()) {
-    <p class="t-small muted">Searching…</p>
+  @if (!term().trim()) {
+    <p class="sub">Search covers names, trades, roles and expense descriptions.</p>
   }
 
   @if (empty()) {
-    <div class="card">
-      <p class="t-body">No results for "{{ q() }}".</p>
-      <p class="t-small">Search covers names, trades, roles and expense descriptions.</p>
+    <div class="card empty">
+      <p class="t-body">No results for “{{ q() }}”.</p>
+      <p class="sub">Search covers names, trades, roles and expense descriptions.</p>
     </div>
   }
 
-  @for (group of search.results()?.groups ?? []; track group.kind) {
-    <section class="group">
-      <h2 class="t-micro">{{ heading(group) }}</h2>
-      @for (hit of group.hits; track hit.id) {
-        <button type="button" class="hit" (click)="open(group, hit)">
-          <span class="hit-text">
-            <span class="t-body">{{ hit.title }}</span>
-            <span class="t-small muted">{{ hit.detail }}</span>
-          </span>
-          <span class="t-mono date">{{ spentOn(hit) }}</span>
-          <span class="t-mono figure">{{ money(hit) }}</span>
+  @if (groups().length > 1) {
+    <div class="filters" role="group" aria-label="Filter by Kind">
+      <button
+        type="button"
+        class="chip"
+        [attr.aria-pressed]="activeKind() === 'all'"
+        (click)="kind.set('all')"
+      >
+        All <span class="count">{{ search.results()?.total }}</span>
+      </button>
+      @for (group of groups(); track group.kind) {
+        <button
+          type="button"
+          class="chip"
+          [attr.aria-pressed]="activeKind() === group.kind"
+          (click)="kind.set(group.kind)"
+        >
+          {{ label(group.kind) }} <span class="count">{{ group.total }}</span>
         </button>
       }
-    </section>
+    </div>
   }
+
+  <div class="groups">
+    @for (section of sections(); track section.key) {
+      <section class="card group" [attr.aria-labelledby]="'search-group-' + section.key">
+        <h2 class="group-head" [id]="'search-group-' + section.key">
+          <span>{{ section.label }}</span>
+          <span class="num muted">{{ count(section) }}</span>
+        </h2>
+        @for (entry of section.entries; track entry.kind + entry.hit.id) {
+          @let to = route(entry);
+          @let line = detail(entry, section.mixed);
+          <a class="hit" [routerLink]="to.commands" [queryParams]="to.queryParams">
+            <span class="hit-text">
+              <span class="hit-title">{{ entry.hit.title }}</span>
+              @if (line) {
+                <span class="hit-detail">{{ line }}</span>
+              }
+            </span>
+            @if (money(entry.hit); as amount) {
+              <span class="figure num">{{ amount }}</span>
+            }
+          </a>
+        }
+      </section>
+    }
+  </div>
 </div>

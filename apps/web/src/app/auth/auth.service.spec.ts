@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Api } from '@setout/api-client';
-import { AuthService } from './auth.service';
+import { AuthService, rememberedName } from './auth.service';
 
 describe('AuthService', () => {
   const user = { id: 'u1', name: 'Admin', email: null };
@@ -29,6 +29,14 @@ describe('AuthService', () => {
     expect(service.isSetUp()).toBe(true);
     expect(service.isAuthenticated()).toBe(true);
     expect(service.user()?.name).toBe('Admin');
+  });
+
+  it('remembers the signed-in account name on this device for the greeting', async () => {
+    localStorage.removeItem('setout.account-name');
+    const service = configure(async () => ({ is_setup: true, is_authenticated: true, user }));
+    await service.checkStatus();
+    expect(rememberedName()).toBe('Admin');
+    localStorage.removeItem('setout.account-name');
   });
 
   it('reports an incorrect passphrase on 401', async () => {

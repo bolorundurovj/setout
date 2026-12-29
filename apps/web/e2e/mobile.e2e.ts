@@ -16,14 +16,21 @@ test('core screens and navigation work at a 360 px mobile viewport without horiz
   });
 
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
+  const tabBar = page.getByRole('navigation', { name: 'Quick navigation' });
+  await expect(tabBar.getByRole('button', { name: 'New Expense' })).toBeVisible();
 
-  // Open the mobile navigation drawer and navigate to Projects.
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('link', { name: /^Projects/ }).click();
+  // More opens the navigation drawer with every section.
+  await tabBar.getByRole('button', { name: 'More' }).click();
+  await page
+    .getByRole('complementary')
+    .getByRole('link', { name: /^Vendors/ })
+    .click();
+  await expect(page).toHaveURL(/\/vendors$/);
+
+  await tabBar.getByRole('link', { name: 'Projects' }).click();
   await expect(page).toHaveURL(/\/projects$/);
 
-  for (const tab of ['Expenses', 'Budget', 'Deliveries']) {
+  for (const tab of ['Overview', 'Expenses', 'Budget', 'Commitments']) {
     await openProjectTab(page, project.id, tab);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

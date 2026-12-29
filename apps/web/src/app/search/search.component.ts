@@ -2,34 +2,42 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
+  linkedSignal,
+  signal,
+  viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
-import type { Hit, HitGroup } from '@setout/api-client';
+import { Router, RouterLink } from '@angular/router';
+import type { Hit, SearchKind } from '@setout/api-client';
 import { formatMoney } from '../budget/money';
-import { formatDay } from '../shared/dates';
-import { ButtonComponent } from '../ui/button.component';
 import { debounce } from '../ui/debounce';
+import { IconComponent } from '../ui/icon.component';
 import { TopbarComponent } from '../ui/topbar.component';
+import {
+  GROUP_LABELS,
+  hitDetail,
+  hitRoute,
+  hitSections,
+  sortGroups,
+  type HitEntry,
+  type HitRoute,
+  type HitSection,
+} from './hit-route';
+import { ProjectNamesService } from './project-names.service';
 import { SearchService } from './search.service';
 
-const GROUP_LABELS: Record<string, string> = {
-  projects: 'Projects',
-  lands: 'Land',
-  expenses: 'Expenses',
-  vendors: 'Vendors',
-  people: 'People',
-  items: 'Items',
-};
+export type KindFilter = SearchKind | 'all';
 
 @Component({
   selector: 'app-search',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, TopbarComponent],
+  imports: [IconComponent, RouterLink, TopbarComponent],
   templateUrl: './search.component.html',
   styleUrl: './search.component.scss',
 })
@@ -38,14 +46,19 @@ export class SearchComponent {
 
   readonly search = inject(SearchService);
   private readonly router = inject(Router);
+  private readonly projectNames = inject(ProjectNamesService);
+  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+
+  readonly term = linkedSignal(() => this.q());
+  readonly kind = signal<KindFilter>('all');
 
   readonly summary = computed(() => {
     const results = this.search.results();
     if (!results) {
       return '';
     }
-    const matches = results.total === 1 ? 'match' : 'matches';
-    return `${results.total} ${matches} for "${results.query}"`;
+    const noun = results.total === 1 ? 'result' : 'results';
+    return `${results.total} ${noun} for “${results.query}”`;
   });
 
   readonly empty = computed(
@@ -55,14 +68,37 @@ export class SearchComponent {
       this.search.results()?.total === 0,
   );
 
+  readonly groups = computed(() => sortGroups(this.search.results()?.groups ?? []));
+
+  // Falls back to All when a new search has no hits of the chosen kind.
+  readonly activeKind = computed<KindFilter>(() => {
+    const kind = this.kind();
+    return this.groups().some((group) => group.kind === kind) ? kind : 'all';
+  });
+
+  readonly visibleGroups = computed(() => {
+    const kind = this.activeKind();
+    const groups = this.groups();
+    return kind === 'all' ? groups : groups.filter((group) => group.kind === kind);
+  });
+
+  readonly sections = computed(() => hitSections(this.visibleGroups()));
+
   private initialized = false;
   private readonly debouncedSearch = debounce<string>((term) => {
     void this.search.search(term);
+    if (term !== this.q()) {
+      void this.router.navigate([], {
+        queryParams: { q: term || null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
   });
 
   constructor() {
     effect(() => {
-      const term = this.q();
+      const term = this.term();
       if (!this.initialized) {
         this.initialized = true;
         void this.search.search(term);
@@ -70,15 +106,24 @@ export class SearchComponent {
       }
       this.debouncedSearch.call(term);
     });
+    effect(() => void this.projectNames.load(this.search.results()));
+    afterNextRender(() => this.field()?.nativeElement.focus());
     inject(DestroyRef).onDestroy(() => this.debouncedSearch.cancel());
   }
 
-  heading(group: HitGroup): string {
-    const name = GROUP_LABELS[group.kind] ?? group.kind;
-    if (group.total > group.hits.length) {
-      return `${name} · showing ${group.hits.length} of ${group.total}`;
+  onInput(event: Event): void {
+    this.term.set((event.target as HTMLInputElement).value);
+  }
+
+  label(kind: SearchKind): string {
+    return GROUP_LABELS[kind] ?? kind;
+  }
+
+  count(section: Pick<HitSection, 'total' | 'shown'>): string {
+    if (section.total > section.shown) {
+      return `Showing ${section.shown} of ${section.total}`;
     }
-    return `${name} · ${group.total}`;
+    return `${section.total}`;
   }
 
   money(hit: Hit): string {
@@ -88,39 +133,15 @@ export class SearchComponent {
     return formatMoney(hit.amount, hit.currency_code, hit.currency_exponent ?? 2);
   }
 
-  spentOn(hit: Hit): string {
-    if (!hit.spent_on) {
-      return '';
-    }
-    return formatDay(hit.spent_on);
+  detail(entry: HitEntry, mixed = false): string {
+    return hitDetail(entry, {
+      mixed,
+      vendor: true,
+      projectName: this.projectNames.name(entry.hit.project_id),
+    });
   }
 
-  open(group: HitGroup, hit: Hit): void {
-    switch (group.kind) {
-      case 'projects':
-        void this.router.navigate(['/projects', hit.id]);
-        break;
-      case 'lands':
-        void this.router.navigate(['/lands', hit.id]);
-        break;
-      case 'expenses':
-        void this.router.navigate(['/projects', hit.project_id, 'expenses'], {
-          queryParams: { expense: hit.id },
-        });
-        break;
-      case 'vendors':
-        void this.router.navigate(['/vendors', hit.id]);
-        break;
-      case 'people':
-        void this.router.navigate(['/people', hit.id]);
-        break;
-      case 'items':
-        void this.router.navigate(['/items', hit.id]);
-        break;
-    }
-  }
-
-  exitSearch(): void {
-    void this.router.navigate(['/']);
+  route(entry: HitEntry): HitRoute {
+    return hitRoute(entry.kind, entry.hit);
   }
 }

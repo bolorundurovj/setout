@@ -1,73 +1,60 @@
 @use '../shared/breakpoints' as bp;
 
-.intro {
+.sections {
+  max-width: 760px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 20px;
 }
 
-.block {
+.section {
+  padding: 22px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
-.block-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+.note {
+  margin: 0;
 }
 
-.aside {
-  font-size: 13px;
-  color: var(--ink-3);
-}
-
-.fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.fields.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-}
-
-.masked {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 48px;
-  padding: 0 14px;
-  background: var(--field);
-  border: 1.5px solid var(--rule);
-  border-radius: 10px;
-}
-
-.dots {
-  font-size: 16px;
-  color: var(--ink-3);
-}
-
-.change {
-  flex: none;
+.other {
+  align-self: flex-start;
+  margin-top: -6px;
   font-size: 13px;
 }
 
 .actions {
   display: flex;
   align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding-top: 6px;
+}
+
+.row.divided {
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
 }
 
 .passphrase {
@@ -75,9 +62,15 @@
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  background: var(--sidebar);
+  background: var(--subtle);
   border: 1px solid var(--hairline);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .strip {
@@ -85,76 +78,65 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 16px;
-  background: var(--field);
-  border: 1px solid var(--rule);
-  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--subtle);
+  border-radius: var(--radius-control);
 }
 
-.note {
+.hint {
+  margin-top: -6px;
+}
+
+.restore {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--danger-surface);
+  border: 1px solid var(--danger-edge);
+  border-radius: var(--radius-control);
+  color: var(--danger-ink);
+}
+
+.restore-file,
+.restore-meta {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.restore-file {
+  font-weight: 600;
+}
+
+.restore-body {
   margin: 0;
-  color: var(--ink-3);
-  max-width: 80ch;
+  font-size: 15px;
+  line-height: 1.45;
+  max-width: 70ch;
+}
+
+.restore-warning {
+  margin: 0;
+  font-size: 13px;
+  max-width: 70ch;
+}
+
+.restore app-toggle {
+  --ink-2: var(--danger-ink);
 }
 
 @media (max-width: bp.$phone) {
-  .fields,
-  .fields.three {
+  .section {
+    padding: 18px 16px;
+  }
+
+  .fields {
     grid-template-columns: 1fr;
   }
 
   .strip {
     flex-direction: column;
     align-items: flex-start;
+    gap: 4px;
   }
-}
-
-.offscreen {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.danger {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 15px 17px;
-  background: var(--danger-surface);
-  border: 1px solid var(--danger-edge);
-  border-radius: 12px;
-}
-
-.danger-file {
-  font-size: 13px;
-  color: var(--danger-ink);
-  overflow-wrap: anywhere;
-}
-
-.danger-body {
-  margin: 0;
-  font:
-    400 16px/1.45 'DM Sans',
-    sans-serif;
-  color: var(--danger-ink);
-  max-width: 70ch;
-}
-
-.danger-body.warning {
-  font-size: 13px;
-}
-
-.accept-version {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--danger-ink);
-  cursor: pointer;
-}
-
-.backup-passphrase {
-  max-width: 360px;
-  margin-block: 12px;
 }

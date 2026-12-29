@@ -1,40 +1,53 @@
-<app-topbar title="Settings" />
+<app-topbar title="Settings" [eyebrow]="eyebrow()" />
 
 <div class="page">
-  <section class="card block">
-    <span class="t-micro">Appearance</span>
-    <app-chip-group
-      [chips]="appearanceChips"
-      [value]="theme.choice()"
-      label="Appearance"
-      (valueChange)="selectAppearance($event)"
-    />
-    <p class="t-small note">{{ appearanceNote() }}</p>
-  </section>
-
-  @if (currencyChips().length) {
-    <section class="card block">
-      <span class="t-micro">Home Currency</span>
-      <app-chip-group
-        [chips]="currencyChips()"
-        [value]="defaultCurrency()"
-        label="Home currency"
-        (valueChange)="selectDefaultCurrency($event)"
+  <div class="sections">
+    <section class="card section" aria-labelledby="settings-appearance">
+      <h2 id="settings-appearance" class="h2">Appearance</h2>
+      <app-segmented
+        label="Appearance"
+        [options]="appearanceOptions"
+        [value]="theme.choice()"
+        (valueChange)="selectAppearance($event)"
       />
-      <p class="t-small note">{{ currencyNote() }}</p>
+      <p class="sub note">{{ appearanceNote() }}</p>
     </section>
-  }
 
-  <section class="card block">
-    <div class="block-head">
-      <span class="t-micro">Account and Sign In</span>
-    </div>
+    <section class="card section" aria-labelledby="settings-currency">
+      <h2 id="settings-currency" class="h2">Home Currency</h2>
+      @if (currencyOptions().length) {
+        <app-segmented
+          label="Home Currency"
+          [options]="currencyOptions()"
+          [value]="defaultCurrency()"
+          [disabled]="savingCurrency()"
+          (valueChange)="selectDefaultCurrency($event)"
+        />
+      }
+      @if (showPicker()) {
+        <app-chip-group
+          [chips]="currencyChips()"
+          [value]="savedCurrency()"
+          label="Other Currency"
+          placeholder="Choose a Currency"
+          (valueChange)="selectDefaultCurrency($event)"
+        />
+      }
+      <p class="sub note">{{ currencyNote() }}</p>
+      @if (!showPicker() && currencyChips().length) {
+        <button type="button" class="link other" (click)="otherCurrency.set(true)">
+          Choose Another Currency
+        </button>
+      }
+    </section>
 
-    <div class="fields">
+    <section class="card section" aria-labelledby="settings-account">
+      <h2 id="settings-account" class="h2">Account and Sign In</h2>
+
       <label class="field">
-        <span class="t-micro">Account Name</span>
+        Account Name
         <input
-          class="input-field"
+          class="in"
           type="text"
           autocomplete="off"
           placeholder="Your name"
@@ -44,180 +57,178 @@
         />
       </label>
 
-      <div class="field">
-        <span class="t-micro">Passphrase</span>
-        @if (!changingPassphrase()) {
-          <div class="masked">
-            <span class="t-mono dots">••••••••••</span>
-            <button type="button" class="link t-mono change" (click)="startPassphrase()">
-              Change
-            </button>
-          </div>
-        } @else {
-          <span class="t-small note">Enter the new passphrase below.</span>
-        }
-      </div>
-    </div>
-
-    @if (nameChanged()) {
-      <div class="actions">
-        <app-button [loading]="savingName()" (pressed)="saveName()">Save Name</app-button>
-      </div>
-    }
-
-    @if (changingPassphrase()) {
-      <div class="passphrase">
-        <div class="fields three">
-          <label class="field">
-            <span class="t-micro">Current Passphrase</span>
-            <input
-              class="input-field"
-              type="password"
-              autocomplete="current-password"
-              [value]="currentPassphrase()"
-              (input)="currentPassphrase.set(inputValue($event))"
-            />
-          </label>
-          <label class="field">
-            <span class="t-micro">New Passphrase</span>
-            <input
-              class="input-field"
-              type="password"
-              autocomplete="new-password"
-              [value]="newPassphrase()"
-              (input)="newPassphrase.set(inputValue($event))"
-            />
-          </label>
-          <label class="field">
-            <span class="t-micro">Confirm New Passphrase</span>
-            <input
-              class="input-field"
-              type="password"
-              autocomplete="new-password"
-              [value]="confirmPassphrase()"
-              (input)="confirmPassphrase.set(inputValue($event))"
-              (keyup.enter)="savePassphrase()"
-            />
-          </label>
-        </div>
-
-        <p class="t-small note">
-          Changing the passphrase signs out all other devices. This device stays signed in.
-        </p>
-
+      @if (nameChanged()) {
         <div class="actions">
-          <app-button
-            [disabled]="!!passphraseError()"
-            [loading]="savingPassphrase()"
-            (pressed)="savePassphrase()"
-          >
+          <app-button size="small" [loading]="savingName()" (pressed)="saveName()">
+            Save Name
+          </app-button>
+        </div>
+      }
+
+      @if (!changingPassphrase()) {
+        <div class="row">
+          <span class="row-text">
+            <span class="row-title">Passphrase</span>
+            <span class="sub">Changing it signs out your other devices</span>
+          </span>
+          <app-button variant="secondary" size="small" (pressed)="startPassphrase()">
             Change Passphrase
           </app-button>
-          <app-button variant="secondary" (pressed)="cancelPassphrase()">Cancel</app-button>
-          @if (passphraseError()) {
-            <span class="t-small note">{{ passphraseError() }}</span>
-          }
         </div>
+      } @else {
+        <div class="passphrase" role="group" aria-labelledby="passphrase-heading">
+          <span id="passphrase-heading" class="row-title">Change Passphrase</span>
+          <div class="fields">
+            <label class="field">
+              Current Passphrase
+              <input
+                class="in"
+                type="password"
+                autocomplete="current-password"
+                [value]="currentPassphrase()"
+                (input)="currentPassphrase.set(inputValue($event))"
+              />
+            </label>
+            <label class="field">
+              New Passphrase
+              <input
+                class="in"
+                type="password"
+                autocomplete="new-password"
+                [value]="newPassphrase()"
+                (input)="newPassphrase.set(inputValue($event))"
+              />
+            </label>
+            <label class="field">
+              Confirm New Passphrase
+              <input
+                class="in"
+                type="password"
+                autocomplete="new-password"
+                [value]="confirmPassphrase()"
+                (input)="confirmPassphrase.set(inputValue($event))"
+                (keyup.enter)="savePassphrase()"
+              />
+            </label>
+          </div>
+
+          <p class="sub note">
+            Changing the passphrase signs out all other devices. This device stays signed in.
+          </p>
+
+          @if (passphraseError(); as error) {
+            <span class="sub" aria-live="polite">{{ error }}</span>
+          }
+
+          <div class="actions">
+            <app-button
+              [disabled]="!!passphraseError()"
+              [loading]="savingPassphrase()"
+              (pressed)="savePassphrase()"
+            >
+              Save Passphrase
+            </app-button>
+            <app-button variant="secondary" (pressed)="cancelPassphrase()">Cancel</app-button>
+          </div>
+        </div>
+      }
+
+      <div class="row divided">
+        <span class="row-title">Sign out of this device</span>
+        <app-button variant="secondary" size="small" (pressed)="signOut()">Sign Out</app-button>
       </div>
-    }
-  </section>
+    </section>
 
-  <section class="card block">
-    <div class="block-head">
-      <span class="t-micro">Server and Backup</span>
-      <span class="t-mono aside">{{ installService.install()?.version ?? notSet }}</span>
-    </div>
+    <section class="card section backup" aria-labelledby="settings-backup">
+      <h2 id="settings-backup" class="h2">Backup and Restore</h2>
 
-    @if (installService.status() === 'error') {
-      <p class="banner warn t-small">Could not load the server details.</p>
-    }
+      @if (installService.status() === 'error') {
+        <p class="banner warn" role="alert">Could not load the server details.</p>
+      }
 
-    <p class="prose">
-      Download your Setout data. Attachments and land documents are not included. Store backups on a
-      different machine from this server.
-    </p>
+      <div class="strip">
+        <span class="sub">Your data, and when it last changed</span>
+        <span class="sub">{{ dataSize() }} &middot; {{ lastChangedLabel() }}</span>
+      </div>
 
-    <div class="strip">
-      <span class="t-small">Your data, and when it last changed</span>
-      <span class="t-small aside">{{ dataSize() }} &middot; {{ lastChanged() }}</span>
-    </div>
-
-    <label class="field backup-passphrase">
-      <span class="t-micro">Passphrase</span>
-      <input
-        class="input-field"
-        type="password"
-        autocomplete="current-password"
-        aria-describedby="backup-passphrase-note"
-        [value]="backupPassphrase()"
-        (input)="backupPassphrase.set(inputValue($event))"
-      />
-      <span id="backup-passphrase-note" class="t-small aside">
-        Enter it again to download or restore a backup, because a backup holds every record.
-      </span>
-    </label>
-
-    @if (!selectedBackup()) {
-      <div class="actions">
-        <app-button
-          [disabled]="!backupPassphrase()"
-          [loading]="installService.exporting()"
-          (pressed)="downloadBackup()"
-        >
-          Download Backup
-        </app-button>
-        <app-button variant="secondary" [loading]="readingFile()" (pressed)="chooseFile()">
-          Restore from Backup
-        </app-button>
+      <label class="field">
+        Passphrase
         <input
-          #file
-          class="offscreen"
-          type="file"
-          accept="application/json,.json"
-          aria-hidden="true"
-          tabindex="-1"
-          (change)="readSelectedFile($event)"
+          class="in"
+          type="password"
+          autocomplete="current-password"
+          placeholder="Enter it again to download or restore"
+          aria-describedby="backup-passphrase-note"
+          [value]="backupPassphrase()"
+          (input)="backupPassphrase.set(inputValue($event))"
         />
-      </div>
-    } @else {
-      <div class="danger">
-        <span class="t-mono danger-file">{{ selectedBackupSummary() }}</span>
-        <span class="t-small danger-file">{{ selectedBackupRowCount() }}</span>
-        <span class="t-small danger-file">{{ selectedBackupOrigin() }}</span>
+      </label>
+      <span id="backup-passphrase-note" class="sub hint">
+        A backup holds every record, so it asks for your passphrase
+      </span>
 
-        <p class="danger-body">
-          Replace current data with this backup? Changes made since the backup was created will be
-          lost. Restoring signs out all devices.
-        </p>
-
-        @if (countMismatch()) {
-          <p class="danger-body warning" role="alert">{{ countMismatch() }}</p>
-        }
-
-        @if (versionWarning()) {
-          <p class="danger-body warning">{{ versionWarning() }}</p>
-          <label class="accept-version">
-            <input
-              type="checkbox"
-              [checked]="versionAccepted()"
-              (change)="versionAccepted.set($any($event.target).checked)"
-            />
-            <span class="t-small">Restore anyway</span>
-          </label>
-        }
-
+      @if (!selectedBackup()) {
         <div class="actions">
           <app-button
-            variant="danger"
-            [disabled]="!canRestore()"
-            [loading]="installService.restoring()"
-            (pressed)="restoreBackup()"
+            [disabled]="!backupPassphrase()"
+            [loading]="installService.exporting()"
+            (pressed)="downloadBackup()"
           >
-            Restore Backup
+            Download Backup
           </app-button>
-          <app-button variant="secondary" (pressed)="cancelRestore()"> Cancel </app-button>
+          <app-button variant="secondary" [loading]="readingFile()" (pressed)="chooseFile()">
+            Restore from Backup
+          </app-button>
+          <input
+            #file
+            class="visually-hidden"
+            type="file"
+            accept="application/json,.json"
+            aria-hidden="true"
+            tabindex="-1"
+            (change)="readSelectedFile($event)"
+          />
         </div>
-      </div>
-    }
-  </section>
+      } @else {
+        <div class="restore">
+          <span class="restore-file num">{{ selectedBackupSummary() }}</span>
+          <span class="restore-meta">{{ selectedBackupRowCount() }}</span>
+          <span class="restore-meta">{{ selectedBackupOrigin() }}</span>
+
+          <p class="restore-body">
+            Replace current data with this backup? Changes made since the backup was created will be
+            lost. Restoring signs out all devices.
+          </p>
+
+          @if (countMismatch()) {
+            <p class="restore-warning" role="alert">{{ countMismatch() }}</p>
+          }
+
+          @if (versionWarning()) {
+            <p class="restore-warning">{{ versionWarning() }}</p>
+            <app-toggle [checked]="versionAccepted()" (toggled)="versionAccepted.set($event)">
+              Restore anyway
+            </app-toggle>
+          }
+
+          <div class="actions">
+            <app-button
+              variant="danger"
+              [disabled]="!canRestore()"
+              [loading]="installService.restoring()"
+              (pressed)="restoreBackup()"
+            >
+              Restore Backup
+            </app-button>
+            <app-button variant="secondary" (pressed)="cancelRestore()">Cancel</app-button>
+          </div>
+        </div>
+      }
+
+      <p class="sub note">
+        Attachments and land documents are not in this backup. Keep backups on a different machine
+        from this server.
+      </p>
+    </section>
+  </div>
 </div>

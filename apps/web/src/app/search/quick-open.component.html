@@ -1,0 +1,75 @@
+<dialog
+  #dialog
+  class="quick-open"
+  aria-label="Quick Open"
+  tabindex="-1"
+  (cancel)="onCancel($event)"
+  (keydown.escape)="onCancel($event)"
+  (click)="onBackdrop($event)"
+>
+  <div class="query">
+    <app-icon name="search" [size]="20" />
+    <input
+      #field
+      type="search"
+      role="combobox"
+      aria-label="Search Setout"
+      aria-autocomplete="list"
+      aria-controls="quick-open-list"
+      aria-expanded="true"
+      [attr.aria-activedescendant]="rows()[active()] ? 'qo-' + rows()[active()].id : null"
+      placeholder="Search projects, expenses, vendors…"
+      autocomplete="off"
+      [value]="query()"
+      (input)="onInput($event)"
+      (keydown)="onKey($event)"
+    />
+    <span class="kbd">Esc</span>
+  </div>
+
+  <div class="list" id="quick-open-list" role="listbox" aria-label="Results">
+    @if (failed()) {
+      <p class="note" role="alert">Search is unavailable. Try again.</p>
+    } @else if (query().trim() && !loading() && results()?.total === 0) {
+      <p class="note" role="status">No matches for “{{ query().trim() }}”.</p>
+    }
+    @for (section of sections(); track section.label) {
+      <div class="section" role="group" [attr.aria-label]="section.label">
+        <span class="section-label">{{ section.label }}</span>
+        @for (row of section.rows; track row.id) {
+          <div
+            class="row"
+            role="option"
+            [id]="'qo-' + row.id"
+            [class.active]="indexOf(row) === active()"
+            [attr.aria-selected]="indexOf(row) === active()"
+            tabindex="-1"
+            (keydown.enter)="row.run()"
+            (mouseenter)="active.set(indexOf(row))"
+            (click)="row.run()"
+          >
+            <span class="text">
+              <span class="title">{{ row.title }}</span>
+              @if (row.detail) {
+                <span class="detail">{{ row.detail }}</span>
+              }
+            </span>
+            @if (row.figure) {
+              <span class="figure num">{{ row.figure }}</span>
+            }
+            @if (row.hint) {
+              <span class="hint">{{ row.hint }}</span>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="foot">
+    <span>&uarr; &darr; to move</span>
+    <span>Enter to open</span>
+    <span class="spacer"></span>
+    <span>Opens from any screen with /</span>
+  </div>
+</dialog>

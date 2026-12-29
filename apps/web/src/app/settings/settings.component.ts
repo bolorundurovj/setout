@@ -8,23 +8,31 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import type { Backup } from '@setout/api-client';
+import { Api, getHomeSummary, type Backup, type CurrencyChoice } from '@setout/api-client';
 import { AuthService } from '../auth/auth.service';
-import { formatStampDay } from '../shared/dates';
+import { formatStampDay, isoDay, parseTimestamp } from '../shared/dates';
 import { ProjectService } from '../projects/project.service';
 import { ThemeService, type ThemeChoice } from '../theme.service';
 import { ToastService } from '../toast.service';
 import { ButtonComponent } from '../ui/button.component';
 import { Chip, ChipGroupComponent } from '../ui/chip-group.component';
+import { fileSize } from '../ui/file-size';
+import { ToggleComponent } from '../ui/toggle.component';
 import { TopbarComponent } from '../ui/topbar.component';
 import { InstallService } from './install.service';
-import { fileSize } from '../ui/file-size';
+import { Segment, SegmentedComponent } from './segmented.component';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, ChipGroupComponent, TopbarComponent],
+  imports: [
+    ButtonComponent,
+    ChipGroupComponent,
+    SegmentedComponent,
+    ToggleComponent,
+    TopbarComponent,
+  ],
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.scss',
 })
@@ -33,10 +41,12 @@ export class SettingsComponent {
   readonly theme = inject(ThemeService);
   readonly installService = inject(InstallService);
   readonly projects = inject(ProjectService);
+  private readonly api = inject(Api);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
   readonly notSet = '—';
+  readonly host = location.hostname;
 
   readonly name = signal('');
   readonly savingName = signal(false);
@@ -49,6 +59,9 @@ export class SettingsComponent {
   readonly savingPassphrase = signal(false);
 
   readonly savingCurrency = signal(false);
+  readonly otherCurrency = signal(false);
+  private readonly inUse = signal<CurrencyChoice[]>([]);
+  private readonly homeCode = signal<string | null>(null);
 
   readonly selectedBackup = signal<{ name: string; bytes: number; backup: Backup } | null>(null);
   readonly versionAccepted = signal(false);
@@ -56,17 +69,25 @@ export class SettingsComponent {
 
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('file');
 
-  readonly appearanceChips: Chip[] = [
-    { value: 'system', label: 'System' },
+  readonly appearanceOptions: Segment[] = [
     { value: 'light', label: 'Light' },
     { value: 'dark', label: 'Dark' },
+    { value: 'system', label: 'Match System' },
   ];
 
   readonly appearanceNote = computed(() => {
     if (this.theme.followsSystem()) {
-      return `Follows your device setting, currently ${this.theme.theme()}.`;
+      const current = this.theme.theme() === 'dark' ? 'Dark' : 'Light';
+      return `Follows your device setting. ${current} now.`;
     }
-    return `Saved on this device.`;
+    return 'Saved on this device.';
+  });
+
+  readonly eyebrow = computed(() => {
+    const version = this.installService.install()?.version;
+    return version
+      ? `Setout ${version} · self-hosted at ${this.host}`
+      : `Self-hosted at ${this.host}`;
   });
 
   readonly versionChanged = computed(() => {
@@ -131,7 +152,10 @@ export class SettingsComponent {
     return null;
   });
 
-  readonly defaultCurrency = computed(() => this.auth.user()?.base_currency ?? '');
+  readonly savedCurrency = computed(() => this.auth.user()?.base_currency ?? '');
+
+  // Home falls back to the first currency in use until one is saved.
+  readonly defaultCurrency = computed(() => this.savedCurrency() || this.homeCode() || '');
 
   readonly currencyChips = computed<Chip[]>(() =>
     this.projects.currencies().map((currency) => ({
@@ -140,26 +164,50 @@ export class SettingsComponent {
     })),
   );
 
-  readonly currencyNote = computed(() => {
-    const code = this.defaultCurrency();
-    if (!code) {
-      return 'Select the currency shown first on Home.';
+  // Segments list the currencies projects use, plus the saved one if no project uses it.
+  readonly currencyOptions = computed<Segment[]>(() => {
+    const codes = this.inUse().map((choice) => choice.currency_code);
+    const saved = this.savedCurrency();
+    if (saved && !codes.includes(saved)) {
+      codes.push(saved);
     }
-    return `${code} is shown first on Home. Other currencies remain separate.`;
+    return codes.map((code) => ({ value: code, label: code }));
   });
+
+  readonly showPicker = computed(() => this.otherCurrency() || !this.currencyOptions().length);
+
+  readonly currencyNote = computed(() =>
+    this.defaultCurrency()
+      ? 'Home totals use this currency. Amounts in other currencies are listed separately, never converted.'
+      : 'Choose the currency Home totals use. Amounts in other currencies are listed separately, never converted.',
+  );
 
   constructor() {
     queueMicrotask(() => {
       this.name.set(this.auth.user()?.name ?? '');
       void this.installService.load();
       void this.projects.loadCurrencies();
+      void this.loadCurrenciesInUse();
     });
+  }
+
+  private async loadCurrenciesInUse(): Promise<void> {
+    try {
+      const summary = await this.api.invoke(getHomeSummary, {});
+      this.inUse.set(summary.currencies);
+      this.homeCode.set(summary.currency_code);
+    } catch {
+      this.inUse.set([]);
+    }
   }
 
   async selectDefaultCurrency(code: string): Promise<void> {
     this.savingCurrency.set(true);
     const done = await this.auth.setBaseCurrency(code);
     this.savingCurrency.set(false);
+    if (done) {
+      this.otherCurrency.set(false);
+    }
     this.toast.show(
       done ? `Home shows ${code}.` : (this.auth.error() ?? 'Could not save the default currency.'),
       done ? 'info' : 'error',
@@ -187,7 +235,23 @@ export class SettingsComponent {
     if (!installed.data_changed_at) {
       return 'no changes yet';
     }
-    return formatStampDay(installed.data_changed_at);
+    return relativeDay(installed.data_changed_at);
+  }
+
+  lastChangedLabel(): string {
+    const installed = this.installService.install();
+    if (installed && !installed.data_changed_at) {
+      return 'No changes yet';
+    }
+    return `Last changed ${this.lastChanged()}`;
+  }
+
+  async signOut(): Promise<void> {
+    if (await this.auth.logout()) {
+      await this.router.navigate(['/login']);
+    } else {
+      this.toast.show('Could not sign out. Try again.', 'error');
+    }
   }
 
   async saveName(): Promise<void> {
@@ -344,6 +408,19 @@ export class SettingsComponent {
   private formatDate(at: string): string {
     return formatStampDay(at);
   }
+}
+
+/** A timestamp as 'today', 'yesterday' or its calendar day. */
+function relativeDay(at: string): string {
+  const stamp = parseTimestamp(at);
+  const day = `${stamp.getFullYear()}-${`${stamp.getMonth() + 1}`.padStart(2, '0')}-${`${stamp.getDate()}`.padStart(2, '0')}`;
+  if (day === isoDay()) {
+    return 'today';
+  }
+  if (day === isoDay(1)) {
+    return 'yesterday';
+  }
+  return formatStampDay(at);
 }
 
 /** Migration names such as 0003_agreements_and_advances read as version 0003. */

@@ -9,6 +9,8 @@ describe('LoginComponent', () => {
   let navigations: unknown[][];
   let toasts: string[];
   let succeeds: boolean;
+  let signInError: string | null = null;
+  let setUp = true;
 
   function render() {
     attempts = [];
@@ -25,7 +27,8 @@ describe('LoginComponent', () => {
           provide: AuthService,
           useValue: {
             loading: () => false,
-            error: () => null,
+            isSetUp: () => setUp,
+            error: () => signInError,
             signIn: async (passphrase: string) => {
               attempts.push(passphrase);
               return succeeds;
@@ -96,5 +99,46 @@ describe('LoginComponent', () => {
     await fixture.whenStable();
 
     expect(attempts).toEqual(['from enter']);
+  });
+
+  it('shows a sign-in error inline and links it to the field', () => {
+    signInError = 'Incorrect passphrase.';
+    try {
+      render();
+      const element: HTMLElement = fixture.nativeElement;
+      const input = element.querySelector<HTMLInputElement>('#login-passphrase')!;
+      const error = element.querySelector('[role="alert"]')!;
+
+      expect(error.textContent).toContain('Incorrect passphrase.');
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(input.getAttribute('aria-describedby')).toBe(error.id);
+    } finally {
+      signInError = null;
+    }
+  });
+
+  it('greets the account last seen on this device by name', () => {
+    localStorage.setItem('setout.account-name', 'Chiamaka Eze');
+    try {
+      render();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+        'Welcome back, Chiamaka Eze',
+      );
+    } finally {
+      localStorage.removeItem('setout.account-name');
+    }
+  });
+
+  it('offers first-run setup only while the server is not set up', () => {
+    render();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Set Up Setout');
+
+    setUp = false;
+    try {
+      render();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Set Up Setout');
+    } finally {
+      setUp = true;
+    }
   });
 });

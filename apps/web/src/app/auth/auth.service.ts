@@ -11,6 +11,25 @@ import {
 } from '@setout/api-client';
 import { detailOf } from '../api-error';
 
+const NAME_KEY = 'setout.account-name';
+
+/** The account name last seen on this device, for the Sign In greeting. */
+export function rememberedName(): string {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberName(name: string): void {
+  try {
+    localStorage.setItem(NAME_KEY, name);
+  } catch {
+    // Storage can be unavailable in private windows; the greeting then stays generic.
+  }
+}
+
 export interface AuthState {
   status: AuthStatus | null;
   loading: boolean;
@@ -79,6 +98,9 @@ export class AuthService {
     try {
       const status = await this.api.invoke(getAuthStatus);
       this.state.set({ status, loading: false });
+      if (status.user?.name) {
+        rememberName(status.user.name);
+      }
     } catch {
       this.state.set({ status: null, loading: false });
       this.error.set('Could not reach the server to check account status. Try again.');

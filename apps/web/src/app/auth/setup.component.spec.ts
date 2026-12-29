@@ -147,4 +147,21 @@ describe('SetupComponent', () => {
       'do not match',
     );
   });
+
+  it('ticks each passphrase check once it is met', () => {
+    const component = render();
+    const element: HTMLElement = fixture.nativeElement;
+    const met = () =>
+      [...element.querySelectorAll('.check.met')].map((check) => check.textContent?.trim());
+
+    expect(met()).toEqual([]);
+
+    component.passphrase.set('a long passphrase');
+    fixture.detectChanges();
+    expect(met()).toEqual(['At least 8 characters']);
+
+    component.confirmPassphrase.set('a long passphrase');
+    fixture.detectChanges();
+    expect(met()).toEqual(['At least 8 characters', 'Passphrases match']);
+  });
 });

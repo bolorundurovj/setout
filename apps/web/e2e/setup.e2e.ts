@@ -4,10 +4,9 @@ test('first-run setup creates the account and signs in', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/setup$/);
 
-  await page.getByPlaceholder('Your name').fill(ADMIN.name);
-  const passphrases = page.getByPlaceholder('••••••••••');
-  await passphrases.nth(0).fill(ADMIN.passphrase);
-  await passphrases.nth(1).fill(ADMIN.passphrase);
+  await page.getByLabel('Account Name').fill(ADMIN.name);
+  await page.getByLabel('Passphrase', { exact: true }).fill(ADMIN.passphrase);
+  await page.getByLabel('Confirm Passphrase').fill(ADMIN.passphrase);
   await page.getByRole('button', { name: 'Create Account' }).click();
 
   await expect(page).toHaveURL(/\/$/);

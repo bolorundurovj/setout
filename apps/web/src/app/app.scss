@@ -12,68 +12,73 @@
   min-height: 0;
 }
 
+// The sticky sidebar is one viewport tall; its column colour and rule run the full page height.
+@media (min-width: bp.$tablet-up) {
+  .shell {
+    background: linear-gradient(
+      to right,
+      var(--sidebar) 247px,
+      var(--rule) 247px 248px,
+      transparent 248px
+    );
+  }
+}
+
 .sidebar {
+  position: sticky;
+  top: 0;
   width: 248px;
+  height: 100vh;
   flex: none;
-  background: var(--sidebar);
-  border-right: 1px solid var(--hairline);
-  padding: 16px 12px;
+  padding: 20px 14px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 22px;
+  overflow-y: auto;
+  background: var(--sidebar);
+  border-right: 1px solid var(--rule);
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  color: var(--ink);
+
+  &:hover {
+    color: var(--ink);
+  }
+}
+
+.brand-name {
+  font: 600 18px/1.2 var(--font-head);
+}
+
+.search {
+  height: 40px;
   padding: 0 12px;
   display: flex;
   align-items: center;
   gap: 10px;
-  text-decoration: none;
-  color: var(--ink);
-}
+  font: 400 14px/1 var(--font-text);
+  color: var(--ink-3);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  cursor: pointer;
 
-.brand-name {
-  font:
-    500 16px/1.2 'DM Sans',
-    sans-serif;
-  letter-spacing: -0.015em;
-  color: var(--ink);
-}
-
-.brand-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.search {
-  width: 100%;
-  height: 38px;
-  padding: 0 12px;
-  font:
-    400 13px/1.2 'DM Sans',
-    sans-serif;
-  color: var(--ink);
-  background: var(--field);
-  border: 1.5px solid var(--rule);
-  border-radius: 9px;
-
-  &:focus {
-    outline: none;
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--accent);
+  &:hover {
+    border-color: var(--rule-strong);
   }
 }
 
-.nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.search-label {
+  flex: 1;
+  text-align: left;
 }
 
-.nav-items {
+.nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -82,91 +87,124 @@
 .nav-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
   padding: 10px 12px;
-  border-radius: 9px;
-  cursor: pointer;
-  text-decoration: none;
-  background: transparent;
+  border-radius: 10px;
+  font: 500 14px/18px var(--font-text);
   color: var(--ink-2);
-  font:
-    400 13px/1.2 'DM Sans',
-    sans-serif;
 
+  .nav-icon {
+    color: var(--ink-3);
+  }
+
+  // Hover stays a lighter wash than the current page so the two never read alike.
   &:hover {
-    background: var(--field);
-  }
-
-  &.active {
-    background: var(--surface);
+    background: color-mix(in srgb, var(--hover) 30%, transparent);
     color: var(--ink);
+
+    .nav-icon {
+      color: var(--ink-2);
+    }
   }
 
-  &.disabled {
-    color: var(--rule);
-    cursor: default;
-    pointer-events: none;
+  &.active,
+  &.active:hover {
+    background: var(--hover);
+    color: var(--ink);
+
+    .nav-icon {
+      color: var(--accent);
+    }
   }
 }
 
 .nav-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: inherit;
-}
-
-.nav-item app-icon {
-  color: var(--ink-3);
-}
-
-.nav-item.active app-icon {
-  color: var(--ink);
+  flex: 1;
 }
 
 .nav-badge {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .sidebar-footer {
   margin-top: auto;
+  padding-top: 14px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  border-top: 1px solid var(--hairline);
-  padding: 12px 12px 0;
+  gap: 2px;
+  border-top: 1px solid var(--rule);
 }
 
-.footer-note {
-  font:
-    400 13px/1.45 'DM Sans',
-    sans-serif;
+.account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px 10px 12px;
+
+  .sign-out {
+    opacity: 0;
+  }
+
+  &:hover .sign-out,
+  &:focus-within .sign-out {
+    opacity: 1;
+  }
+}
+
+.avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 12px/1 var(--font-text);
+}
+
+.account-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.account-name {
+  font: 500 13px/16px var(--font-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-host {
+  font: 400 12px/15px var(--font-text);
   color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.footer-action {
-  background: none;
-  border: none;
+.sign-out {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
-  text-align: left;
-  font:
-    400 13px/1.2 'DM Mono',
-    monospace;
-  color: var(--ink-2);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-3);
   cursor: pointer;
 
   &:hover {
+    background: var(--hover);
     color: var(--ink);
-  }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--accent);
   }
 }
 
@@ -175,121 +213,117 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-}
-
-.mobile-bar {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
-  background: var(--field);
-  border-bottom: 1px solid var(--hairline);
-}
-
-.mobile-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-decoration: none;
-  color: var(--ink);
-  min-width: 0;
-}
-
-.sidebar-toggle {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 9px;
-  border-radius: 9px;
-  border: 1px solid var(--rule);
-  background: var(--surface);
-  color: var(--ink);
-  font:
-    400 13px/1.2 'DM Sans',
-    sans-serif;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--hairline);
-  }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--accent);
-  }
-}
-
-.nav-backdrop {
-  display: none;
-  position: fixed;
-  inset: 0;
-  padding: 0;
-  border: none;
-  background: rgb(0 0 0 / 35%);
-  cursor: pointer;
-  z-index: 40;
 }
 
 .app-main {
   flex: 1;
-  display: flex;
-  flex-direction: column;
+  min-width: 0;
 }
 
-// On wide screens the shell fills the viewport and each column scrolls independently,
-// so the navigation stays visible on long pages.
-@media (min-width: 900px) {
-  :host {
-    height: 100vh;
-  }
+.nav-backdrop {
+  display: none;
+}
 
-  .sidebar {
-    overflow-y: auto;
-  }
-
-  .content {
-    min-height: 0;
-    overflow: auto;
-  }
+.tabbar {
+  display: none;
 }
 
 @media (max-width: bp.$tablet) {
-  .shell {
-    flex-direction: column;
-  }
-
-  .mobile-bar {
-    display: flex;
-  }
-
-  .nav-backdrop {
-    display: block;
-  }
-
   .sidebar {
     position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
+    inset: 0 auto 0 0;
+    z-index: 40;
     width: min(300px, 86vw);
-    overflow-y: auto;
-    border-right: 1px solid var(--hairline);
-    z-index: 41;
     transform: translateX(-100%);
     visibility: hidden;
     transition:
       transform 0.2s ease,
       visibility 0.2s;
+    box-shadow: var(--shadow-pop);
+
+    &.open {
+      transform: none;
+      visibility: visible;
+    }
   }
 
-  .sidebar.open {
-    transform: translateX(0);
-    visibility: visible;
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    border: 0;
+    padding: 0;
+    background: rgb(23 24 28 / 35%);
+  }
+
+  .nav-item {
+    min-height: 44px;
+  }
+
+  .account .sign-out {
+    opacity: 1;
+  }
+
+  .content {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+
+  .tabbar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: flex;
+    align-items: flex-start;
+    min-height: calc(72px + env(safe-area-inset-bottom));
+    padding: 0 12px env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--rule);
+  }
+
+  .tab {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 10px 0 0;
+    border: 0;
+    background: none;
+    font: 500 11px/13px var(--font-text);
+    color: var(--ink-3);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--ink);
+    }
+
+    &.active {
+      color: var(--accent);
+    }
+  }
+
+  .fab {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    margin: -18px 8px 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--accent-strong);
+    }
   }
 }
 
