@@ -1,4 +1,11 @@
-import { formatAmount, formatAmountInput, formatMoney, moneyInputHint, parseMoney } from './money';
+import {
+  formatAmount,
+  formatAmountInput,
+  formatMoney,
+  formatNumber,
+  moneyInputHint,
+  parseMoney,
+} from './money';
 
 describe('money', () => {
   it('formats minor units using the exponent', () => {
@@ -57,6 +64,11 @@ describe('money', () => {
       text: expect.stringContaining('commas only to separate thousands'),
       valid: false,
     });
+  });
+
+  it('keeps both minor digits after a plain number was formatted with the same precision', () => {
+    expect(formatNumber(1.5, 2)).toBe('1.5');
+    expect(formatAmount(215000050, 2)).toBe('2,150,000.50');
   });
 
   it('formats an amount in major units without the currency symbol', () => {
