@@ -1,0 +1,255 @@
+@use '../app/shared/breakpoints' as bp;
+
+.page {
+  width: 100%;
+  min-width: min(100%, 760px);
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding: 28px 40px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+// Two columns that wrap: a wide main column and a narrower side column.
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+
+  > .main-col {
+    flex: 999 1 480px;
+    min-width: 0;
+  }
+
+  > .side-col {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: 20px;
+}
+
+// A card whose children are full-width rows separated by hairlines.
+.card.list {
+  padding: 8px 0;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+}
+
+.card-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--hairline);
+  color: inherit;
+}
+
+a.card-row:hover {
+  color: inherit;
+  background: var(--subtle);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+
+  &.over {
+    background: var(--danger-surface);
+    border-color: var(--danger-edge);
+
+    .lbl,
+    .t-figure,
+    .sub {
+      color: var(--danger-ink);
+    }
+  }
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: 24px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.summary {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font: 400 13px/1.45 var(--font-text);
+  color: var(--ink-3);
+}
+
+.summary-figure {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.initials {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 14px/1 var(--font-text);
+
+  &.neutral {
+    background: var(--hover);
+    color: var(--ink-2);
+  }
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ink-4);
+
+  &.danger {
+    background: var(--danger);
+  }
+
+  &.warn {
+    background: var(--warn);
+  }
+
+  &.info {
+    background: var(--info);
+  }
+
+  &.ok {
+    background: var(--accent);
+  }
+}
+
+.meter {
+  flex: 1;
+  height: 8px;
+  display: flex;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--hairline);
+
+  > span {
+    background: var(--accent);
+  }
+
+  > .over {
+    background: var(--danger);
+  }
+
+  > .near {
+    background: var(--warn);
+  }
+
+  > .info {
+    background: var(--info);
+  }
+
+  &.thin {
+    height: 6px;
+  }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--ink-3);
+
+  p {
+    margin: 0;
+  }
+}
+
+@media (max-width: bp.$tablet) {
+  .page {
+    padding: 24px 24px 40px;
+  }
+}
+
+@media (max-width: bp.$phone) {
+  .page {
+    padding: 20px 20px 104px;
+    gap: 20px;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .card.list {
+    padding: 4px 0;
+  }
+
+  .card-head,
+  .card-row {
+    padding-inline: 16px;
+  }
+
+  .panel {
+    padding: 20px 16px;
+  }
+}
+
+// A page header already supplies the top spacing.
+app-topbar + .page,
+.page-head + .page,
+.project-head + .page {
+  padding-top: 22px;
+}
+
+// Breadcrumb trail above a page or project title.
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font: 400 13px/1.3 var(--font-text);
+  color: var(--ink-2);
+
+  a {
+    color: var(--accent);
+  }
+
+  .sep {
+    color: var(--ink-4);
+  }
+}

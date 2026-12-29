@@ -1,87 +1,118 @@
 @use 'app/shared/breakpoints' as bp;
+@use 'styles/type';
+@use 'styles/layout';
+@use 'styles/controls';
 
 // Fonts are listed in angular.json so they are bundled rather than fetched
 // from a CDN, which keeps a self-hosted Setout working offline.
 
 :root {
-  --canvas: #e9ebee; // App background
-  --surface: #fbfcfd; // Card background
-  --field: #f1f3f6; // Input at rest
-  --hairline: #dfe3e8; // 1px structural lines
-  --rule: #c6cbd3; // 1.5px borders (cards, inputs)
-  --ink: #1e2226; // Primary text
-  --ink-2: #5c646d; // Secondary text
-  --ink-3: #666e77; // Tertiary / uppercase labels
+  --font-text: 'Inter', system-ui, sans-serif;
+  --font-head: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+
+  --canvas: #f6f5f1; // App background
+  --surface: #ffffff; // Cards, sheets, inputs
+  --subtle: #fbfaf7; // Sidebar, table heads, totals rows
+  --field: #ffffff; // Input at rest
+  --hover: #edebe5; // Hovered and current navigation rows
+  --hairline: #efede8; // Row dividers inside cards
+  --rule: #e6e3dc; // Card and section borders
+  --rule-strong: #dad6cd; // Input, chip and secondary button borders
+  --ink: #17181c; // Primary text
+  --ink-2: #3f4248; // Body text
+  --ink-3: #5e6168; // Labels and secondary text
+  --ink-4: #8b8e94; // Placeholders and neutral dots
   --accent: #22797b; // Primary buttons, links, focus rings
-  --danger: #c0614c; // Errors, destructive actions, over budget
-  --danger-ink: #8b503c; // Text on danger surfaces
-  --danger-surface: #f7ece7;
-  --danger-edge: #dfbcaf;
-  --positive-ink: #38614d; // Initials and swatch outlines
-  --on-accent: #f6fbfb; // Text on accent surfaces
-  --sidebar: #f7f9fb; // Navigation panel
-  --ok-surface: #dae7e1; // Confirmation banner
-  --ok-edge: #a9c7b6;
-  --ok-ink: #2f5c45;
-  --warn-surface: #faf6ea; // Needs attention banner
-  --warn-edge: #e6dfc8;
-  --warn-ink: #766333;
+  --accent-strong: #1a5f61; // Hovered links and buttons
+  --accent-soft: #ddeeee; // Initials, selected chips
+  --accent-wash: #eef6f6; // Highlighted rows
+  --on-accent: #ffffff;
+  --danger: #c0614c; // Over budget bars, destructive fills
+  --danger-ink: #9a4636; // Text on danger surfaces
+  --danger-surface: #fbf1ec;
+  --danger-edge: #f0d6ca;
+  --warn: #b7791f; // Near budget bars, uncategorised dots
+  --warn-ink: #8a5a10;
+  --warn-surface: #fdf8ee;
+  --warn-edge: #ecdcbc;
+  --info: #2f6fb0; // Deliveries and advances
+  --info-ink: #1f5a8f;
+  --info-surface: #e8f0f8;
+  --positive-ink: #22797b;
+  --ok-surface: #eef6f6;
+  --ok-edge: #bbdada;
+  --ok-ink: #1a5f61;
+  --sidebar: #fbfaf7;
+  --shadow-pop: 0 12px 40px rgb(23 24 28 / 18%), 0 2px 6px rgb(23 24 28 / 8%);
 
   // Five tints assigned to top-level categories in budget order, repeating after five.
-  --tint-1: #dde2f2;
-  --tint-1-ink: #4e5a86;
-  --tint-2: #e7dff0;
-  --tint-2-ink: #6a5188;
-  --tint-3: #d8e5ef;
-  --tint-3-ink: #3d6480;
-  --tint-4: #f0ded7;
-  --tint-4-ink: #8b503c;
-  --tint-5: #dbe8de;
-  --tint-5-ink: #416b55;
-  --tint-uncategorised: #e3e7ec;
-  --tint-uncategorised-ink: #666e77;
+  --tint-1: #ddeeee;
+  --tint-1-ink: #1a5f61;
+  --tint-2: #e8f0f8;
+  --tint-2-ink: #1f5a8f;
+  --tint-3: #fdf3e1;
+  --tint-3-ink: #8a5a10;
+  --tint-4: #fbf1ec;
+  --tint-4-ink: #9a4636;
+  --tint-5: #edebe5;
+  --tint-5-ink: #3f4248;
+  --tint-uncategorised: #fdf8ee;
+  --tint-uncategorised-ink: #8a5a10;
 
-  // Content column. The topbar caps its own row to the same width so a title
-  // sits above the content it names.
-  --page-max: 1440px;
+  --page-max: 1480px;
+  --radius-card: 16px;
+  --radius-control: 12px;
 }
 
 // index.html sets data-theme before first paint, so the dark palette is not
 // repeated under a prefers-color-scheme query.
 [data-theme='dark'] {
-  --canvas: #16191c;
-  --surface: #1d2124;
-  --field: #232830;
-  --hairline: #2a3038;
-  --rule: #3d444c;
-  --ink: #eef1f4;
-  --ink-2: #a3abb4;
-  --ink-3: #8b939c;
+  --canvas: #121315;
+  --surface: #1b1c1f;
+  --subtle: #17181b;
+  --field: #1f2024;
+  --hover: #27292d;
+  --hairline: #26282c;
+  --rule: #2e3035;
+  --rule-strong: #3c3f45;
+  --ink: #eeeff1;
+  --ink-2: #c9cbcf;
+  --ink-3: #a0a3a9;
+  --ink-4: #7c7f85;
   --accent: #2f9a9c;
-  --danger: #e9927a;
-  --danger-ink: #e9927a;
-  --danger-surface: #2a1e1a;
-  --danger-edge: #4a2d24;
-  --positive-ink: #7ac1a3;
-  --sidebar: #1a1e21;
-  --ok-surface: #16261d;
-  --ok-edge: #2c4a38;
-  --ok-ink: #7ac1a3;
-  --warn-surface: #2a2415;
-  --warn-edge: #4a4026;
-  --warn-ink: #d8c48a;
-  --tint-1: #262b3d;
-  --tint-1-ink: #9aa6d4;
-  --tint-2: #2e2739;
-  --tint-2-ink: #bda6d6;
-  --tint-3: #202e3a;
-  --tint-3-ink: #9dc0d8;
-  --tint-4: #382722;
-  --tint-4-ink: #d9a793;
-  --tint-5: #1f2e26;
-  --tint-5-ink: #9ccbb0;
-  --tint-uncategorised: #2a3038;
-  --tint-uncategorised-ink: #8b939c;
+  --accent-strong: #6cc3c5;
+  --accent-soft: #173a3b;
+  --accent-wash: #15292a;
+  --on-accent: #ffffff;
+  --danger: #e0846d;
+  --danger-ink: #f0a08c;
+  --danger-surface: #2c1c17;
+  --danger-edge: #4d2c23;
+  --warn: #d49a3c;
+  --warn-ink: #e8bd73;
+  --warn-surface: #2a2216;
+  --warn-edge: #4a3b22;
+  --info: #5b97d4;
+  --info-ink: #8fbbe6;
+  --info-surface: #182433;
+  --positive-ink: #6cc3c5;
+  --ok-surface: #15292a;
+  --ok-edge: #24494a;
+  --ok-ink: #8fd3d4;
+  --sidebar: #17181b;
+  --shadow-pop: 0 12px 40px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 30%);
+  --tint-1: #173a3b;
+  --tint-1-ink: #8fd3d4;
+  --tint-2: #182433;
+  --tint-2-ink: #8fbbe6;
+  --tint-3: #2a2216;
+  --tint-3-ink: #e8bd73;
+  --tint-4: #2c1c17;
+  --tint-4-ink: #f0a08c;
+  --tint-5: #27292d;
+  --tint-5-ink: #c9cbcf;
+  --tint-uncategorised: #2a2216;
+  --tint-uncategorised-ink: #e8bd73;
 }
 
 *,
@@ -90,238 +121,9 @@
   box-sizing: border-box;
 }
 
-body {
-  margin: 0;
-  background-color: var(--canvas);
-  color: var(--ink);
-  font-family: 'DM Sans', sans-serif;
-}
-
-.t-micro {
-  font:
-    500 11px/1.2 'DM Sans',
-    sans-serif;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-
-.t-small {
-  font:
-    400 13px/1.45 'DM Sans',
-    sans-serif;
-  color: var(--ink-2);
-}
-
-.t-body {
-  font:
-    400 16px/1.45 'DM Sans',
-    sans-serif;
-  color: var(--ink);
-}
-
-.t-heading {
-  font:
-    500 21px/1.2 'DM Sans',
-    sans-serif;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
-
-.t-display {
-  font:
-    500 26px/1.2 'DM Sans',
-    sans-serif;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-}
-
-.t-mono {
-  font-family: 'DM Mono', monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-// Amounts only line up when they are right aligned in a column.
-.t-amount {
-  font:
-    400 16px/1.2 'DM Mono',
-    monospace;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.page {
-  width: 100%;
-  // min() stops the 760px minimum forcing a horizontal scrollbar on phones.
-  min-width: min(100%, 760px);
-  max-width: var(--page-max);
-  margin-inline: auto;
-  padding: 26px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.prose {
-  font:
-    400 16px/1.45 'DM Sans',
-    sans-serif;
-  color: var(--ink-2);
-  max-width: 70ch;
-  text-wrap: pretty;
-  margin: 0;
-}
-
-.summary {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px 16px;
-  background: var(--field);
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  font:
-    400 13px/1.45 'DM Sans',
-    sans-serif;
-  color: var(--ink-2);
-}
-
-.summary-figure {
-  color: var(--ink);
-}
-
-// .card wraps one content block; .panel wraps a full-page form.
-.card {
-  background: var(--surface);
-  border: 1.5px solid var(--rule);
-  border-radius: 14px;
-  padding: 20px;
-}
-
-.panel {
-  background: var(--surface);
-  border: 1.5px solid var(--rule);
-  border-radius: 18px;
-  padding: 24px;
-}
-
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.input-field {
-  width: 100%;
-  height: 48px;
-  padding: 0 14px;
-  font:
-    400 16px/1.2 'DM Sans',
-    sans-serif;
-  color: var(--ink);
-  background: var(--field);
-  border: 1.5px solid var(--rule);
-  border-radius: 10px;
-  transition: all 0.2s;
-
-  &:focus {
-    background: #ffffff;
-    border-color: var(--rule);
-    outline: none;
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--accent);
-  }
-
-  [data-theme='dark'] &:focus {
-    background: var(--field); // Dark inputs don't turn white on focus
-  }
-}
-
-.link {
-  padding: 0;
-  font: inherit;
-  color: var(--accent);
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-decoration: underline;
-  border-radius: 4px;
-
-  &:focus-visible {
-    outline: none;
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--accent);
-  }
-}
-
-.muted {
-  color: var(--ink-3);
-}
-
-.banner {
-  margin: 0;
-  padding: 10px 14px;
-  background: var(--field);
-  border: 1px solid var(--rule);
-  border-radius: 9px;
-  color: var(--ink-2);
-}
-
-.banner.warn {
-  background: var(--warn-surface);
-  border-color: var(--warn-edge);
-  color: var(--warn-ink);
-}
-
-// Zero specificity so screens with a plainer text action can restyle it with one class.
-:where(.link-action) {
-  background: none;
-  border: 1px solid transparent;
-  padding: 7px 10px;
-  border-radius: 8px;
-  font:
-    400 13px/1.2 'DM Sans',
-    sans-serif;
-  color: var(--ink-2);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s;
-}
-
-:where(.link-action:hover) {
-  background: var(--field);
-  border-color: var(--rule);
-  color: var(--ink);
-}
-
-:where(.link-action:focus-visible) {
-  outline: none;
-  box-shadow:
-    0 0 0 2px var(--surface),
-    0 0 0 4px var(--accent);
-}
-
 @media (max-width: bp.$tablet) {
   body.nav-locked {
     overflow: hidden;
-  }
-}
-
-// Layouts are desktop-first; the expense screen must remain usable at 360px.
-@media (max-width: bp.$phone) {
-  .page {
-    padding: 20px 16px;
-  }
-
-  .card {
-    padding: 16px;
-  }
-
-  .panel {
-    padding: 20px 16px;
   }
 }
 
