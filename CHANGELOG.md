@@ -1,5 +1,8 @@
 # Changelog
 
+The source licence changed from AGPL-3.0-or-later to PolyForm Shield 1.0.0
+after v2.6.0. See the [licence transition notes](docs/licence-transition.md).
+
 ## [2.6.0](https://github.com/bolorundurovj/setout/compare/v2.5.3...v2.6.0) (2026-11-26)
 
 

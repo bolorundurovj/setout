@@ -4,7 +4,7 @@ version = "2.6.0" # x-release-please-version
 description = "Setout: self-hosted construction spend tracker"
 readme = "README.md"
 requires-python = ">=3.12"
-license = "AGPL-3.0-or-later"
+license = "LicenseRef-PolyForm-Shield-1.0.0"
 authors = [{ name = "Bolorunduro Valiant-Joshua" }]
 classifiers = [
     "Development Status :: 4 - Beta",

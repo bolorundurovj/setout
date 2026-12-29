@@ -101,5 +101,14 @@ Push a branch and open a pull request against `master`. The
 [template](.github/PULL_REQUEST_TEMPLATE.md) has a short checklist. Describe what
 changed and why; the diff shows how.
 
-By contributing you agree that your work is licensed under the
-[GNU AGPL v3](LICENSE), the same terms as the rest of the project.
+## Contributor licence agreement
+
+For new contributions, read the [SetOut Contributor Licence Agreement](CLA.md)
+and confirm your acceptance in the pull request. This lets the maintainer publish
+your work under [PolyForm Shield 1.0.0](LICENSE) and include it in commercial
+editions. You retain your copyright.
+
+Identify third-party materials and their licences separately. If your employer
+or client owns the work, obtain authorization before submitting it. Maintainers
+should verify each contributor's acceptance and resolve rights questions before
+merging. An issue report or discussion requires no agreement.
