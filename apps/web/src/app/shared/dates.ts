@@ -30,12 +30,17 @@ export function calendarDay(value: string): Date {
 
 /** A date-only string as '22 Nov 2026', on the same day in every timezone. */
 export function formatDay(value: string): string {
-  return DAY.format(calendarDay(value));
+  return shortSeptember(DAY.format(calendarDay(value)));
 }
 
 /** The calendar day of a timestamp, in the user's timezone. */
 export function formatStampDay(value: string): string {
-  return DAY.format(new Date(value));
+  return shortSeptember(DAY.format(new Date(value)));
+}
+
+// en-GB abbreviates September to four letters; every other month has three.
+function shortSeptember(text: string): string {
+  return text.replace('Sept', 'Sep');
 }
 
 /** Today as 'Monday 24 November 2026'. */
@@ -46,7 +51,7 @@ export function formatLongToday(day: Date): string {
 /** A month key such as '2026-11' as 'Nov 2026'. */
 export function monthLabel(month: string): string {
   const [year, number] = month.split('-');
-  return MONTH.format(new Date(Number(year), Number(number) - 1, 1));
+  return shortSeptember(MONTH.format(new Date(Number(year), Number(number) - 1, 1)));
 }
 
 /** Whether a timestamp string already carries a UTC offset. */

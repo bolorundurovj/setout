@@ -146,9 +146,7 @@ let nextId = 0;
       }
 
       .selected-label {
-        font:
-          400 14px/1.2 'DM Sans',
-          sans-serif;
+        font: 400 14px/1.2 var(--font-text);
         color: var(--ink);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -156,9 +154,7 @@ let nextId = 0;
       }
 
       .selected-detail {
-        font:
-          400 11px/1.2 'DM Sans',
-          sans-serif;
+        font: 400 11px/1.2 var(--font-text);
         color: var(--ink-3);
       }
 
@@ -182,9 +178,7 @@ let nextId = 0;
         background: var(--field);
         border: 1.5px solid var(--rule);
         border-radius: 8px;
-        font:
-          400 13px/1.2 'DM Sans',
-          sans-serif;
+        font: 400 13px/1.2 var(--font-text);
         color: var(--ink);
 
         &:focus-visible {
@@ -213,16 +207,12 @@ let nextId = 0;
       }
 
       .option-label {
-        font:
-          400 13px/1.2 'DM Sans',
-          sans-serif;
+        font: 400 13px/1.2 var(--font-text);
         color: var(--ink);
       }
 
       .option-detail {
-        font:
-          400 11px/1.2 'DM Sans',
-          sans-serif;
+        font: 400 11px/1.2 var(--font-text);
         color: var(--ink-3);
       }
 
@@ -293,6 +283,7 @@ export class OptionPickerComponent {
   readonly options = input.required<Option[]>();
   readonly value = input('');
   readonly label = input('');
+  readonly placeholder = input('Select an option');
   readonly selectedOption = input<Option | null>(null);
   readonly serverFilter = input(false);
   readonly total = input<number | null>(null);
@@ -325,7 +316,7 @@ export class OptionPickerComponent {
     return last && last.value === val ? last : undefined;
   });
 
-  protected readonly selectedLabel = computed(() => this.selected()?.label ?? 'Select an option');
+  protected readonly selectedLabel = computed(() => this.selected()?.label ?? this.placeholder());
   protected readonly selectedDetail = computed(() => this.selected()?.detail ?? '');
 
   protected readonly matches = computed(() => {

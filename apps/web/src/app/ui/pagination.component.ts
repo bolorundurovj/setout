@@ -147,6 +147,9 @@ export class PaginationComponent {
     }
     const from = offsetOf(this.currentPage(), this.size()) + 1;
     const to = Math.min(total, from + this.size() - 1);
+    if (total === 1) {
+      return this.noun() ? `1 ${singular(this.noun())}` : '1 result';
+    }
     if (total <= this.size()) {
       return `All ${total}${noun}`;
     }
@@ -159,4 +162,11 @@ export class PaginationComponent {
       this.pageChange.emit(target);
     }
   }
+}
+
+function singular(noun: string): string {
+  if (noun === 'people') return 'person';
+  if (noun.endsWith('ies')) return noun.slice(0, -3) + 'y';
+  if (noun.endsWith('s')) return noun.slice(0, -1);
+  return noun;
 }

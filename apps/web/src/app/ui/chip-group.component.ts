@@ -21,6 +21,7 @@ const CHIP_LIMIT = 8;
         [options]="chips()"
         [value]="value()"
         [label]="label()"
+        [placeholder]="placeholder()"
         [selectedOption]="selectedOption()"
         [serverFilter]="serverFilter()"
         [total]="total()"
@@ -93,9 +94,7 @@ const CHIP_LIMIT = 8;
       }
 
       .chip-label {
-        font:
-          400 13px/1.2 'DM Sans',
-          sans-serif;
+        font: 400 13px/1.2 var(--font-text);
         color: var(--ink);
       }
 
@@ -105,9 +104,7 @@ const CHIP_LIMIT = 8;
       }
 
       .chip-detail {
-        font:
-          400 11px/1.2 'DM Sans',
-          sans-serif;
+        font: 400 11px/1.2 var(--font-text);
         color: var(--ink-3);
       }
 
@@ -122,6 +119,7 @@ export class ChipGroupComponent {
   readonly chips = input.required<Chip[]>();
   readonly value = input('');
   readonly label = input('');
+  readonly placeholder = input('Select an option');
   readonly clearable = input(false);
   readonly selectedOption = input<Chip | null>(null);
   readonly serverFilter = input(false);

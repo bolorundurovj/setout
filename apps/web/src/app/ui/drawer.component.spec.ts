@@ -38,6 +38,21 @@ describe('DrawerComponent', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it('moves focus to the field marked data-autofocus when it opens', async () => {
+    const { fixture, dialog } = await render();
+    vi.spyOn(dialog, 'showModal').mockImplementation(() => {
+      dialog.setAttribute('open', '');
+    });
+    const field = document.createElement('input');
+    field.setAttribute('data-autofocus', '');
+    dialog.querySelector('.panel-body')!.appendChild(field);
+
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(field);
+  });
+
   it('requests closure when the browser closes an open dialog', async () => {
     const { fixture, dialog } = await render();
     const show = vi.spyOn(dialog, 'showModal').mockImplementation(() => {

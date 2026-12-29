@@ -119,9 +119,7 @@ let nextId = 0;
         padding: 9px 10px;
         border-radius: 7px;
         cursor: pointer;
-        font:
-          400 13px/1.2 'DM Sans',
-          sans-serif;
+        font: 400 13px/1.2 var(--font-text);
         color: var(--ink);
       }
 

@@ -17,26 +17,34 @@ function formatter(key: string, options: Intl.NumberFormatOptions): Intl.NumberF
   return result;
 }
 
+// Whole amounts drop the minor digits (₦12,000); any fraction shows them all (₦12,000.50).
+function digitsFor(minor: number, exponent: number): number {
+  return minor % 10 ** exponent === 0 ? 0 : exponent;
+}
+
 export function formatMoney(minor: number, code: string, exponent: number): string {
   const major = toMajor(minor, exponent);
+  const digits = digitsFor(minor, exponent);
   try {
-    return formatter(`currency-${code}-${exponent}`, {
+    return formatter(`currency-${code}-${digits}`, {
       style: 'currency',
       currency: code,
       currencyDisplay: 'narrowSymbol',
-      minimumFractionDigits: exponent,
-      maximumFractionDigits: exponent,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(major);
   } catch {
-    return `${code} ${major.toFixed(exponent)}`;
+    return `${code} ${major.toFixed(digits)}`;
   }
 }
 
 /** Displays major units with the precision of the project currency. */
 export function formatAmount(minor: number, exponent: number): string {
-  return formatter(`amount-${exponent}`, { maximumFractionDigits: exponent }).format(
-    toMajor(minor, exponent),
-  );
+  const digits = digitsFor(minor, exponent);
+  return formatter(`amount-${digits}`, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(toMajor(minor, exponent));
 }
 
 export function formatAmountInput(minor: number, exponent: number): string {

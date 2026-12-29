@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger';
-export type ButtonSize = 'compact' | 'large';
+export type ButtonSize = 'compact' | 'small' | 'large';
 
 @Component({
   selector: 'app-button',
@@ -29,16 +29,20 @@ export type ButtonSize = 'compact' | 'large';
       }
 
       .btn {
-        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 44px;
+        padding: 0 18px;
         border: 1px solid transparent;
-        transition: all 0.2s;
-
-        &:focus-visible {
-          outline: none;
-          box-shadow:
-            0 0 0 2px var(--surface),
-            0 0 0 4px var(--accent);
-        }
+        border-radius: 12px;
+        font: 600 14px/1 var(--font-text);
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          border-color 0.15s;
 
         &:disabled {
           opacity: 0.5;
@@ -46,38 +50,37 @@ export type ButtonSize = 'compact' | 'large';
         }
       }
 
-      .btn-compact {
-        padding: 11px 17px;
-        border-radius: 9px;
-        font:
-          500 13px/1.2 'DM Sans',
-          sans-serif;
+      .btn-small {
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 10px;
+        font-size: 13px;
       }
 
       .btn-large {
-        display: block;
         width: 100%;
-        text-align: center;
-        padding: 16px 20px;
-        border-radius: 10px;
-        font:
-          500 16px/1.2 'DM Sans',
-          sans-serif;
+        height: 48px;
+        font-size: 15px;
       }
 
       .btn-primary {
         background: var(--accent);
         color: var(--on-accent);
+
+        &:hover:not(:disabled) {
+          background: var(--accent-strong);
+        }
       }
 
       .btn-secondary {
-        background: var(--field);
-        border-color: var(--rule);
+        padding-inline: 16px;
+        background: var(--surface);
+        border-color: var(--rule-strong);
         color: var(--ink);
-        font-weight: 400;
+        font-weight: 500;
 
         &:hover:not(:disabled) {
-          background: var(--hairline);
+          background: var(--subtle);
         }
       }
 
@@ -85,6 +88,10 @@ export type ButtonSize = 'compact' | 'large';
         background: var(--danger-surface);
         border-color: var(--danger-edge);
         color: var(--danger-ink);
+
+        &:hover:not(:disabled) {
+          border-color: var(--danger);
+        }
       }
     `,
   ],

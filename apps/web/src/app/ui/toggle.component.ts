@@ -32,17 +32,16 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         background: none;
         border: none;
         cursor: pointer;
-        font:
-          400 13px/1.45 'DM Sans',
-          sans-serif;
+        font: 500 13px/1.45 var(--font-text);
         color: var(--ink-2);
 
         &:focus-visible {
           outline: none;
-          box-shadow:
-            0 0 0 2px var(--surface),
-            0 0 0 4px var(--accent);
-          border-radius: 6px;
+        }
+
+        &:focus-visible .track {
+          outline: 2px solid var(--accent);
+          outline-offset: 2px;
         }
       }
 
@@ -52,8 +51,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         height: 20px;
         border-radius: 999px;
         flex: none;
-        background: var(--rule);
-        border: 1px solid var(--rule);
+        background: var(--rule-strong);
+        border: 1px solid var(--rule-strong);
         transition: background 0.15s;
 
         &.checked {
@@ -69,8 +68,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         width: 16px;
         height: 16px;
         border-radius: 999px;
-        background: var(--surface);
-        box-shadow: 0 1px 2px rgb(30 34 38 / 30%);
+        background: #ffffff;
+        box-shadow: 0 1px 2px rgb(23 24 28 / 25%);
         transition: transform 0.15s;
       }
 

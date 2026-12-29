@@ -11,11 +11,13 @@ import {
 } from '@angular/core';
 
 import { DrawerStack } from './drawer-stack.service';
+import { IconComponent } from './icon.component';
 
 @Component({
   selector: 'app-drawer',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [IconComponent],
   template: `
     <dialog
       #panel
@@ -34,13 +36,8 @@ import { DrawerStack } from './drawer-stack.service';
             <p class="t-small">{{ subtitle() }}</p>
           }
         </div>
-        <button
-          type="button"
-          class="close t-mono"
-          aria-label="Close"
-          (click)="closeRequested.emit()"
-        >
-          Close
+        <button type="button" class="close" aria-label="Close" (click)="closeRequested.emit()">
+          <app-icon name="x" [size]="18" />
         </button>
       </header>
       <div class="panel-body">
@@ -61,20 +58,22 @@ import { DrawerStack } from './drawer-stack.service';
         top: 0;
         right: 0;
         bottom: 0;
-        width: min(560px, 100vw);
+        width: min(520px, 100vw);
         display: none;
         flex-direction: column;
         background: var(--surface);
         border: 0;
-        border-left: 1.5px solid var(--rule);
+        border-left: 1px solid var(--rule);
+        box-shadow: var(--shadow-pop);
         z-index: 41;
       }
 
       .panel[open] {
         display: flex;
       }
+
       .panel::backdrop {
-        background: rgb(0 0 0 / 35%);
+        background: rgb(23 24 28 / 35%);
       }
 
       .panel-head {
@@ -82,37 +81,42 @@ import { DrawerStack } from './drawer-stack.service';
         align-items: flex-start;
         justify-content: space-between;
         gap: 12px;
-        padding: 16px 20px;
-        background: var(--field);
+        padding: 24px 28px 18px;
         border-bottom: 1px solid var(--hairline);
       }
 
       .titles {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 4px;
         min-width: 0;
+      }
+
+      .titles p {
+        margin: 0;
+      }
+
+      .t-heading {
+        font-size: 22px;
       }
 
       .close {
         flex: none;
-        background: none;
-        border: none;
-        padding: 6px 2px;
-        font-size: 13px;
+        width: 40px;
+        height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        background: var(--surface);
+        border: 1px solid var(--rule);
+        border-radius: 10px;
         color: var(--ink-2);
         cursor: pointer;
 
         &:hover {
+          background: var(--subtle);
           color: var(--ink);
-        }
-
-        &:focus-visible {
-          outline: none;
-          box-shadow:
-            0 0 0 2px var(--field),
-            0 0 0 4px var(--accent);
-          border-radius: 6px;
         }
       }
 
@@ -120,13 +124,40 @@ import { DrawerStack } from './drawer-stack.service';
         flex: 1;
         min-height: 0;
         overflow-y: auto;
-        padding: 18px 20px 26px;
+        padding: 24px 28px 28px;
       }
 
       @media (max-width: 599px) {
         .panel {
           width: 100vw;
           border-left: none;
+        }
+
+        .panel-head {
+          flex-direction: row-reverse;
+          align-items: center;
+          padding: 14px 16px 10px;
+          border-bottom: none;
+        }
+
+        .titles {
+          flex: 1;
+          align-items: center;
+          padding-right: 40px;
+          text-align: center;
+        }
+
+        .t-heading {
+          font: 600 16px/1.3 var(--font-text);
+        }
+
+        .close {
+          border: none;
+          background: transparent;
+        }
+
+        .panel-body {
+          padding: 18px 16px 24px;
         }
       }
     `,
@@ -142,6 +173,8 @@ export class DrawerComponent {
       if (this.open() && !panel.open) {
         panel.showModal();
         this.drawers.enter(panel);
+        // A form names the field to start in; otherwise the dialog's own first control keeps focus.
+        panel.querySelector<HTMLElement>('[data-autofocus]')?.focus();
       }
       if (!this.open() && panel.open) {
         panel.close();

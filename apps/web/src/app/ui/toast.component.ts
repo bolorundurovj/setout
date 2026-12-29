@@ -24,19 +24,35 @@ import { DrawerStack } from './drawer-stack.service';
         [class]="'toast ' + toast.type()"
         [attr.role]="toast.type() === 'error' ? 'alert' : 'status'"
       >
-        <span>{{ message }}</span>
-        <button type="button" class="toast-close" aria-label="Dismiss" (click)="toast.dismiss()">
-          &times;
-        </button>
+        <span class="text">
+          <span class="message">{{ message }}</span>
+          @if (toast.detail()) {
+            <span class="detail">{{ toast.detail() }}</span>
+          }
+        </span>
+        @if (toast.action(); as action) {
+          <button type="button" class="toast-action" (click)="toast.runAction()">
+            {{ action.label }}
+          </button>
+        } @else {
+          <button type="button" class="toast-close" aria-label="Dismiss" (click)="toast.dismiss()">
+            &times;
+          </button>
+        }
       </div>
     }
   `,
   styles: `
     :host {
       position: fixed;
-      inset: 16px 16px auto auto;
+      inset: 20px 0 auto;
+      z-index: 60;
+      display: flex;
+      justify-content: center;
+      width: auto;
+      height: auto;
       margin: 0;
-      padding: 0;
+      padding: 0 16px;
       border: 0;
       background: transparent;
       overflow: visible;
@@ -45,44 +61,87 @@ import { DrawerStack } from './drawer-stack.service';
 
     .toast {
       pointer-events: auto;
-      max-width: min(360px, calc(100vw - 32px));
-      padding: 12px 16px;
-      text-align: left;
-      font:
-        400 13px/1.45 'DM Sans',
-        sans-serif;
-      border: 1px solid var(--ok-edge);
-      border-radius: 12px;
-      background: var(--ok-surface);
-      color: var(--ok-ink);
-      box-shadow: 0 8px 24px rgb(30 34 38 / 18%);
+      max-width: min(480px, 100%);
+      padding: 12px 12px 12px 18px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
+      font: 400 13px/1.4 var(--font-text);
+      color: #ffffff;
+      background: #17181c;
+      border: 1px solid #2a2c31;
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgb(23 24 28 / 30%);
+    }
+
+    .text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .message {
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .detail {
+      font-size: 12px;
+      color: #c9cbcf;
+    }
+
+    @media (min-width: 600px) {
+      .toast {
+        max-width: 100%;
+      }
+
+      .text {
+        white-space: nowrap;
+      }
+
+      .message,
+      .detail {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+
+    .toast-action {
+      flex: none;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid #3f4248;
+      border-radius: 10px;
+      background: transparent;
+      color: #ffffff;
+      font: 600 14px/1 var(--font-text);
+      cursor: pointer;
+
+      &:hover {
+        background: #2a2c31;
+      }
     }
 
     .toast-close {
       flex: none;
+      width: 28px;
+      height: 28px;
       padding: 0;
       background: none;
       border: none;
-      cursor: pointer;
-      font:
-        500 16px/1 'DM Sans',
-        sans-serif;
-      color: inherit;
       border-radius: 6px;
+      color: #a0a3a9;
+      font: 500 18px/1 var(--font-text);
+      cursor: pointer;
 
       &:hover {
-        opacity: 0.7;
+        color: #ffffff;
       }
 
       &:focus-visible {
-        outline: none;
-        box-shadow:
-          0 0 0 2px var(--surface),
-          0 0 0 4px var(--accent);
+        outline: 2px solid #6cc3c5;
       }
     }
 
@@ -90,12 +149,16 @@ import { DrawerStack } from './drawer-stack.service';
       background: var(--danger-surface);
       color: var(--danger-ink);
       border-color: var(--danger-edge);
+
+      .detail,
+      .toast-close {
+        color: var(--danger-ink);
+      }
     }
 
-    .toast.info {
-      background: var(--field);
-      color: var(--ink);
-      border-color: var(--rule);
+    [data-theme='dark'] .toast:not(.error) {
+      background: #2a2c31;
+      border-color: #3c3f45;
     }
   `,
 })

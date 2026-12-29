@@ -17,6 +17,12 @@ describe('PaginationComponent', () => {
     expect(render(47, 3, 'expenses').componentInstance.countLabel()).toBe('21-30 of 47 expenses');
   });
 
+  it('names a single row in the singular', () => {
+    expect(render(1, 1, 'deliveries').componentInstance.countLabel()).toBe('1 delivery');
+    expect(render(1, 1, 'items').componentInstance.countLabel()).toBe('1 item');
+    expect(render(1, 1, 'people').componentInstance.countLabel()).toBe('1 person');
+  });
+
   it('shows All N when the rows fit on one page', () => {
     expect(render(7, 1, 'items').componentInstance.countLabel()).toBe('All 7 items');
   });
