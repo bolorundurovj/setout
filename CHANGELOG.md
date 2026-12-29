@@ -3,6 +3,26 @@
 The source licence changed from AGPL-3.0-or-later to PolyForm Shield 1.0.0
 after v2.6.0. See the [licence transition notes](docs/licence-transition.md).
 
+## [2.7.0](https://github.com/bolorundurovj/setout/compare/v2.6.0...v2.7.0) (2026-12-29)
+
+
+### Features
+
+* **web:** budget and commitments tabs ([d4aa81a](https://github.com/bolorundurovj/setout/commit/d4aa81a57d2d862be99f52caa58de1672d3e6bae))
+* **web:** expenses list, New Expense drawer and phone sheet ([9f6d73e](https://github.com/bolorundurovj/setout/commit/9f6d73e9d8fa9a8957d1fb15b36384c89176c3b0))
+* **web:** home with needs attention and latest expenses ([cc05be2](https://github.com/bolorundurovj/setout/commit/cc05be2a500cf8c49ed09f79f28de9b536e2201e))
+* **web:** Inter and Space Grotesk, new colour tokens and shared styles ([45afce5](https://github.com/bolorundurovj/setout/commit/45afce53b818b6c9ce0c02f873b28d0a7ffb4956))
+* **web:** project header with six tabs, overview, activity and settings ([282659f](https://github.com/bolorundurovj/setout/commit/282659f8edd1d898ffdd9ca68b71026017782e9c))
+* **web:** projects list, import and land records ([516b2f5](https://github.com/bolorundurovj/setout/commit/516b2f554ff1ba22700bdd77ba4a34a36ba40e91))
+* **web:** restyle shared components, toasts with Undo ([e8da2e8](https://github.com/bolorundurovj/setout/commit/e8da2e8e8a70b565dc0254b24ba457316df78de3))
+* **web:** sidebar, tab bar, quick open, settings and sign in ([a1da93a](https://github.com/bolorundurovj/setout/commit/a1da93a50efafc4932bf356e1962764472b82306))
+* **web:** vendor, person and item pages list each expense ([3594bc3](https://github.com/bolorundurovj/setout/commit/3594bc344f7f251581939951f94c29dda06ab171))
+
+
+### Bug Fixes
+
+* **web:** keep minor digits when amounts and numbers share a precision ([5d6b436](https://github.com/bolorundurovj/setout/commit/5d6b436691c395325e3ec6cd0fe2d61ebbdd3770))
+
 ## [2.6.0](https://github.com/bolorundurovj/setout/compare/v2.5.3...v2.6.0) (2026-11-26)
 
 
