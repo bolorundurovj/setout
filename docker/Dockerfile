@@ -25,7 +25,7 @@ LABEL org.opencontainers.image.title="Setout" \
 	org.opencontainers.image.description="Self-hosted tracker for construction spend on personal building projects" \
 	org.opencontainers.image.source="https://github.com/bolorundurovj/setout" \
 	org.opencontainers.image.documentation="https://github.com/bolorundurovj/setout/tree/master/docs" \
-	org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+	org.opencontainers.image.licenses="LicenseRef-PolyForm-Shield-1.0.0" \
 	org.opencontainers.image.version="${SETOUT_VERSION}" \
 	org.opencontainers.image.revision="${SETOUT_REVISION}"
 

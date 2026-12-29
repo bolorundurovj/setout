@@ -102,4 +102,4 @@ Push a branch and open a pull request against `master`. The
 changed and why; the diff shows how.
 
 By contributing you agree that your work is licensed under the
-[GNU AGPL v3](LICENSE), the same terms as the rest of the project.
+[PolyForm Shield License 1.0.0](LICENSE), the same terms as the rest of the project.

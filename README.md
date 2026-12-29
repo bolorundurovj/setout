@@ -11,7 +11,7 @@
   <a href="https://github.com/bolorundurovj/setout/releases"><img src="https://img.shields.io/github/v/release/bolorundurovj/setout?label=release" alt="Release" /></a>
   <a href="https://github.com/bolorundurovj/setout/pkgs/container/setout"><img src="https://img.shields.io/badge/ghcr.io-setout-blue" alt="Container image" /></a>
   <a href="https://hub.docker.com/r/bolorundurovj/setout"><img src="https://img.shields.io/docker/pulls/bolorundurovj/setout" alt="Docker Hub pulls" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-blue.svg" alt="Licence: AGPL v3" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Shield%201.0.0-blue.svg" alt="Licence: PolyForm Shield 1.0.0" /></a>
 </p>
 
 <p align="center">
@@ -134,4 +134,4 @@ Report security issues privately, as described in
 
 ## Licence
 
-[GNU Affero General Public License v3.0 or later](LICENSE). You may run, study, change and share it. If you offer a modified version over a network, you must publish your source as well.
+[PolyForm Shield License 1.0.0](LICENSE). You may run, study, change and share it for any purpose except providing a product that competes with Setout.
