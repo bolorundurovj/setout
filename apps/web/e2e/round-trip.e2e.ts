@@ -19,11 +19,15 @@ test('a workbook exported and imported as a new project has the same totals', as
     amount: 12_000_00,
     spent_on: '2026-08-20',
   });
-  await openProjectTab(page, project.id, 'Project Settings');
+  await openProjectTab(page, project.id, 'Settings');
 
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
   const [exported] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export Workbook' }).click(),
+    page
+      .getByRole('group', { name: 'Export' })
+      .getByRole('button', { name: /^Workbook/ })
+      .click(),
   ]);
   const workbook = await readFile(await exported.path());
 
@@ -36,7 +40,7 @@ test('a workbook exported and imported as a new project has the same totals', as
     buffer: workbook,
   });
   await page.getByRole('button', { name: 'Preview Import' }).click();
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('button', { name: /^Import \d+ Records?$/ }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
 
   const projects = (await (await request.get('/api/projects?limit=100')).json()) as {

@@ -4,6 +4,7 @@ import {
   CurrencyRead,
   ProjectCreate,
   ProjectRead,
+  ProjectStatus,
   ProjectSummary,
   ProjectUpdate,
   archiveProject,
@@ -34,6 +35,7 @@ export class ProjectService {
   private readonly summaryState = signal<ProjectSummary | null>(null);
   private readonly totalState = signal(0);
   private readonly includeArchivedState = signal(false);
+  private readonly statusFilterState = signal<ProjectStatus | null>(null);
   private readonly choiceStore = new ChoiceStore<ProjectRead>((params) =>
     this.api.invoke(listProjects, params),
   );
@@ -63,14 +65,16 @@ export class ProjectService {
     await this.choiceStore.loadMore();
   }
 
-  async load(includeArchived = false): Promise<void> {
+  async load(includeArchived = false, status: ProjectStatus | null = null): Promise<void> {
     this.includeArchivedState.set(includeArchived);
+    this.statusFilterState.set(status);
     const requestId = this.tracker.start();
     this.loading.set(true);
     this.error.set(null);
     try {
       const page = await this.api.invoke(listProjects, {
         include_archived: includeArchived,
+        status,
         limit: SCROLL_PAGE_SIZE,
         offset: 0,
       });
@@ -100,6 +104,7 @@ export class ProjectService {
     try {
       const page = await this.api.invoke(listProjects, {
         include_archived: this.includeArchivedState(),
+        status: this.statusFilterState(),
         limit: SCROLL_PAGE_SIZE,
         offset: this.projectsState().length,
       });
@@ -163,7 +168,13 @@ export class ProjectService {
     this.error.set(null);
     try {
       const updated = await this.api.invoke(updateProject, { project_id: id, body });
-      this.projectsState.update((projects) => projects.map((p) => (p.id === id ? updated : p)));
+      const filter = this.statusFilterState();
+      if (filter && updated.status !== filter && this.projectsState().some((p) => p.id === id)) {
+        this.projectsState.update((projects) => projects.filter((p) => p.id !== id));
+        this.totalState.update((total) => Math.max(0, total - 1));
+      } else {
+        this.projectsState.update((projects) => projects.map((p) => (p.id === id ? updated : p)));
+      }
       await this.loadSummary();
       return updated;
     } catch (e: unknown) {

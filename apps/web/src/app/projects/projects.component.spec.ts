@@ -103,6 +103,45 @@ describe('ProjectsComponent', () => {
     expect(component.includeArchived()).toBe(true);
   });
 
+  it('loads only the projects in the status from the URL', async () => {
+    const component = render([project()]);
+    const loads: unknown[][] = [];
+    const service = TestBed.inject(ProjectService) as unknown as {
+      load: (...args: unknown[]) => Promise<void>;
+    };
+    service.load = async (...args: unknown[]) => void loads.push(args);
+    const fixture = TestBed.createComponent(ProjectsComponent);
+    fixture.componentRef.setInput('status', 'completed');
+    fixture.detectChanges();
+    expect(loads.at(-1)).toEqual([false, 'completed']);
+    expect(fixture.componentInstance.filter()).toBe('completed');
+    expect(component.filter()).toBe('');
+  });
+
+  it('ignores an unknown status in the URL', () => {
+    render([project()]);
+    const fixture = TestBed.createComponent(ProjectsComponent);
+    fixture.componentRef.setInput('status', 'paused');
+    expect(fixture.componentInstance.filter()).toBe('');
+  });
+
+  it('names and tones each status, and Archived over any status', () => {
+    const component = render([project()]);
+    expect(component.statusName(project({ status: 'on_hold' }))).toBe('On Hold');
+    expect(component.statusTone(project({ status: 'on_hold' }))).toBe('warn');
+    expect(component.statusTone(project({ status: 'active' }))).toBe('ok');
+    expect(component.statusName(project({ archived_at: '2026-08-16T00:00:00Z' }))).toBe('Archived');
+  });
+
+  it('marks a project near budget from 90 percent spent until it goes over', () => {
+    const component = render([project()]);
+    expect(component.isNearBudget(project({ budgeted_amount: 100, spent_amount: 89 }))).toBe(false);
+    expect(component.isNearBudget(project({ budgeted_amount: 100, spent_amount: 90 }))).toBe(true);
+    expect(component.isNearBudget(project({ budgeted_amount: 100, spent_amount: 101 }))).toBe(
+      false,
+    );
+  });
+
   it('reads initials from the first two words', () => {
     const component = render([project()]);
     expect(component.initials('Jacaranda Close, Ewuru')).toBe('JC');
@@ -141,7 +180,7 @@ describe('ProjectsComponent', () => {
   it('shows the amount over budget once spent exceeds budgeted', () => {
     const component = render([project()]);
     const row = project({ budgeted_amount: 215000000, spent_amount: 232630000 });
-    expect(component.varianceLabel(row)).toBe('Over budget by');
+    expect(component.varianceLabel(row)).toBe('Over Budget');
     expect(component.isOverBudget(row)).toBe(true);
     expect(component.variance(row)).toContain('176,300');
   });
@@ -220,10 +259,14 @@ describe('ProjectsComponent navigation', () => {
     TestBed.configureTestingModule({
       imports: [ProjectsComponent],
       providers: [
-        { provide: Router, useValue: { navigate: (...args: unknown[]) => navigations.push(args) } },
+        provideRouter([]),
         { provide: ProjectService, useValue: service },
         { provide: ToastService, useValue: { show: () => undefined } },
       ],
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(async (...args) => {
+      navigations.push(args);
+      return true;
     });
     const fixture = TestBed.createComponent(ProjectsComponent);
     fixture.detectChanges();
@@ -239,6 +282,18 @@ describe('ProjectsComponent navigation', () => {
   it('opens a project on the expenses tab', () => {
     render().addExpense('p1');
     expect(navigations[0][0]).toEqual(['/projects', 'p1', 'expenses']);
+  });
+
+  it('opens a project on the budget tab to set a budget', () => {
+    render().setBudget('p1');
+    expect(navigations[0][0]).toEqual(['/projects', 'p1', 'budget']);
+  });
+
+  it('puts the status filter in the URL', () => {
+    render().selectFilter('on_hold');
+    expect(navigations[0][1]).toEqual(
+      expect.objectContaining({ queryParams: { status: 'on_hold' } }),
+    );
   });
 
   it('opens the import page with no project selected', () => {

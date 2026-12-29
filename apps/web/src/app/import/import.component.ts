@@ -23,6 +23,7 @@ import { ProjectService } from '../projects/project.service';
 import { ToastService } from '../toast.service';
 import { ButtonComponent } from '../ui/button.component';
 import { Chip, ChipGroupComponent } from '../ui/chip-group.component';
+import { IconComponent } from '../ui/icon.component';
 import { Option, OptionPickerComponent } from '../ui/option-picker.component';
 import { TopbarComponent } from '../ui/topbar.component';
 import { ImportService, type ImportTarget } from './import.service';
@@ -39,7 +40,14 @@ interface Step {
   selector: 'app-import',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountPipe, ButtonComponent, ChipGroupComponent, OptionPickerComponent, TopbarComponent],
+  imports: [
+    CountPipe,
+    ButtonComponent,
+    ChipGroupComponent,
+    IconComponent,
+    OptionPickerComponent,
+    TopbarComponent,
+  ],
   templateUrl: './import.component.html',
   styleUrl: './import.component.scss',
 })
@@ -54,7 +62,7 @@ export class ImportComponent {
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 
   readonly steps: Step[] = [
-    { key: 'file', label: 'File' },
+    { key: 'file', label: 'Choose File' },
     { key: 'review', label: 'Review' },
     { key: 'done', label: 'Done' },
   ];
@@ -104,9 +112,58 @@ export class ImportComponent {
     return selected ? selected.name : this.name();
   });
 
+  readonly fileKind = computed(() => {
+    const name = this.file()?.name ?? '';
+    return name.toLowerCase().endsWith('.csv') ? 'CSV' : 'XLSX';
+  });
+
+  readonly destinationLine = computed(() => {
+    const report = this.report();
+    const name = report?.project_name ?? this.targetName();
+    const currency = report?.currency_code ?? (this.isNewProject() ? this.currencyCode() : '');
+    const into = this.isNewProject() ? `Into a new project: ${name}` : `Into ${name}`;
+    return currency ? `${into} · ${currency}` : into;
+  });
+
+  readonly dragging = signal(false);
+
   readonly blocking = computed(
     () => this.report()?.decisions.some((decision) => decision.blocking) ?? false,
   );
+
+  readonly decisionsTitle = computed(() => {
+    const decisions = this.report()?.decisions ?? [];
+    const blocking = decisions.filter((decision) => decision.blocking).length;
+    if (blocking) {
+      return blocking === 1 ? '1 point blocks the import' : `${blocking} points block the import`;
+    }
+    return decisions.length === 1
+      ? '1 point needs a look, nothing blocks the import'
+      : `${decisions.length} points need a look, nothing blocks the import`;
+  });
+
+  readonly sheetsSummary = computed(() => {
+    const report = this.report();
+    if (!report) {
+      return '';
+    }
+    const read = `${report.read.length} ${report.read.length === 1 ? 'sheet' : 'sheets'} read`;
+    return report.skipped.length ? `${read}, ${report.skipped.length} skipped` : read;
+  });
+
+  readonly importLabel = computed(() => {
+    const report = this.report();
+    if (!report) {
+      return 'Import';
+    }
+    const records =
+      report.categories.length +
+      report.budgeted_lines +
+      report.expense_rows +
+      report.vendors_new +
+      report.vendors_known;
+    return records === 1 ? 'Import 1 Record' : `Import ${records} Records`;
+  });
 
   readonly canPreview = computed(() => {
     if (!this.file()) {
@@ -147,6 +204,10 @@ export class ImportComponent {
     return this.step() === key;
   }
 
+  stepNumber(key: string): number {
+    return this.steps.findIndex((step) => step.key === key) + 1;
+  }
+
   reached(key: string): boolean {
     const order = this.steps.findIndex((step) => step.key === key);
     return order <= this.steps.findIndex((step) => step.key === this.step());
@@ -182,8 +243,14 @@ export class ImportComponent {
     this.report.set(null);
   }
 
+  onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.dragging.set(true);
+  }
+
   onDrop(event: DragEvent): void {
     event.preventDefault();
+    this.dragging.set(false);
     const file = event.dataTransfer?.files[0];
     if (file) {
       this.file.set(file);

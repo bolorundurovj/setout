@@ -1,252 +1,272 @@
+<app-topbar [title]="title()" [subtitle]="subtitle()">
+  <nav crumbs class="crumbs" aria-label="Breadcrumb">
+    <a routerLink="/lands">Land</a>
+    <span class="sep" aria-hidden="true">/</span>
+    @if (isEdit()) {
+      <a [routerLink]="['/lands', id()]">{{ name() || 'Land Record' }}</a>
+      <span class="sep" aria-hidden="true">/</span>
+      <span aria-current="page">Edit</span>
+    } @else {
+      <span aria-current="page">New</span>
+    }
+  </nav>
+</app-topbar>
+
 <div class="page">
-  <a class="link t-mono back" routerLink="/lands">&#8592; Land</a>
-
-  <div class="head">
-    <h1 class="t-display">{{ title() }}</h1>
-    <p class="t-small">{{ subtitle() }}</p>
-  </div>
-
-  <div class="card form">
-    <label class="field">
-      <span class="t-micro">Name (required)</span>
-      <input
-        class="input-field"
-        type="text"
-        autocomplete="off"
-        placeholder="Name of the land record"
-        [value]="name()"
-        (input)="name.set(value($event))"
-        (keyup.enter)="save()"
-      />
-    </label>
-
-    <label class="field">
-      <span class="t-micro">Address</span>
-      <input
-        class="input-field"
-        type="text"
-        autocomplete="off"
-        placeholder="Plot number, street, landmark"
-        [value]="address()"
-        (input)="address.set(value($event))"
-      />
-    </label>
-
-    <div class="field">
-      <span class="t-micro">Country</span>
-      <app-chip-group
-        label="Country"
-        [chips]="countryChips()"
-        [value]="country()"
-        [clearable]="true"
-        (valueChange)="pickCountry($event)"
-      />
-    </div>
-
-    <div class="pair">
+  <section class="card section" aria-labelledby="land-details">
+    <h2 id="land-details" class="h2">Details</h2>
+    <div class="grid">
       <label class="field">
-        <span class="t-micro">Town or City</span>
+        Name
         <input
-          class="input-field"
+          class="in"
+          type="text"
+          required
+          autocomplete="off"
+          placeholder="Name of the land record"
+          [value]="name()"
+          (input)="name.set(value($event))"
+          (keyup.enter)="save()"
+        />
+      </label>
+
+      <label class="field">
+        Address
+        <input
+          class="in"
+          type="text"
+          autocomplete="off"
+          placeholder="Plot number, street, landmark"
+          [value]="address()"
+          (input)="address.set(value($event))"
+        />
+      </label>
+
+      <label class="field">
+        Town or City
+        <input
+          class="in"
           type="text"
           autocomplete="off"
           [value]="city()"
           (input)="city.set(value($event))"
         />
       </label>
-      @if (country()) {
-        <div class="field">
-          <span class="t-micro">State</span>
-          <app-chip-group
-            label="State"
-            [chips]="stateChips()"
-            [value]="state()"
-            [clearable]="true"
-            (valueChange)="state.set($event)"
-          />
-        </div>
-      } @else {
-        <label class="field">
-          <span class="t-micro">State</span>
+
+      <label class="field">
+        Country
+        <select class="in" (change)="pickCountry(value($event))">
+          <option value="" [selected]="!country()">No country</option>
+          @for (chip of countryChips(); track chip.value) {
+            <option [value]="chip.value" [selected]="chip.value === country()">
+              {{ chip.label }}
+            </option>
+          }
+        </select>
+      </label>
+
+      <div class="field">
+        <label for="land-state">State</label>
+        @if (country() && stateChips().length) {
+          <select id="land-state" class="in" (change)="state.set(value($event))">
+            <option value="" [selected]="!state()">Choose a state</option>
+            @for (chip of stateChips(); track chip.value) {
+              <option [value]="chip.value" [selected]="chip.value === state()">
+                {{ chip.label }}
+              </option>
+            }
+          </select>
+        } @else {
           <input
-            class="input-field"
+            id="land-state"
+            class="in"
             type="text"
             autocomplete="off"
             [value]="state()"
             (input)="state.set(value($event))"
           />
-        </label>
-      }
+        }
+      </div>
+
+      <label class="field">
+        Purchase Date
+        <input
+          class="in"
+          type="date"
+          [value]="purchasedOn()"
+          (input)="purchasedOn.set(value($event))"
+        />
+      </label>
+
+      <div class="field">
+        <label for="land-stated-area">Stated Area</label>
+        <span class="area">
+          <input
+            id="land-stated-area"
+            class="in num"
+            type="number"
+            min="0"
+            step="0.01"
+            autocomplete="off"
+            placeholder="On the deed"
+            [attr.aria-invalid]="statedAreaError() ? 'true' : null"
+            [attr.aria-describedby]="statedAreaError() ? 'land-area-hint' : null"
+            [value]="statedArea()"
+            (input)="statedArea.set(value($event))"
+          />
+          <select
+            class="in unit"
+            aria-label="Unit"
+            [attr.aria-invalid]="statedAreaError() ? 'true' : null"
+            (change)="areaUnit.set(value($event))"
+          >
+            <option value="" [selected]="!areaUnit()">Unit</option>
+            @for (chip of unitChips; track chip.value) {
+              <option [value]="chip.value" [selected]="chip.value === areaUnit()">
+                {{ chip.label }}
+              </option>
+            }
+          </select>
+        </span>
+        @if (statedAreaError()) {
+          <span id="land-area-hint" class="field-error" role="alert">{{ statedAreaError() }}</span>
+        }
+      </div>
     </div>
 
     <label class="field">
-      <span class="t-micro">Purchase Date</span>
-      <input
-        class="input-field t-mono"
-        type="date"
-        [value]="purchasedOn()"
-        (input)="purchasedOn.set(value($event))"
-      />
-      <span class="t-small muted"
-        >Purchase price and valuations are recorded on the land record's page.</span
-      >
+      Notes
+      <textarea
+        class="in notes-input"
+        rows="2"
+        placeholder="Optional notes"
+        [value]="notes()"
+        (input)="notes.set(textareaValue($event))"
+      ></textarea>
     </label>
+    @if (!isEdit()) {
+      <p class="sub hint">Purchase price and valuations are recorded on the land record's page.</p>
+    }
+  </section>
 
-    <div class="field">
-      <span class="t-micro">Location</span>
-      <app-tabs
-        label="Location Pin or Boundary"
+  <section class="card section flush" aria-labelledby="land-location">
+    <div class="section-head">
+      <h2 id="land-location" class="h2">Location and Boundary</h2>
+      <app-land-map-switch
         [tabs]="mapTabs"
         [value]="mapTab()"
         (valueChange)="mapTab.set($any($event))"
       />
-      @defer (on viewport) {
-        <div role="tabpanel" [id]="mapTab() + '-panel'" [attr.aria-labelledby]="mapTab() + '-tab'">
-          @if (mapTab() === 'pin') {
-            <app-land-map
-              mode="pin"
-              [boundary]="boundary()"
-              [point]="pin()"
-              [editable]="true"
-              (pointChange)="setPin($event)"
-            />
-          } @else {
-            <app-land-map
-              mode="boundary"
-              [point]="pin()"
-              [boundary]="boundary()"
-              [editable]="true"
-              (boundaryChange)="boundary.set($event)"
-            />
+    </div>
+
+    @defer (on viewport) {
+      <div role="tabpanel" [id]="mapTab() + '-panel'" [attr.aria-labelledby]="mapTab() + '-tab'">
+        @if (mapTab() === 'pin') {
+          <app-land-map
+            class="flush short"
+            mode="pin"
+            [boundary]="boundary()"
+            [point]="pin()"
+            [editable]="true"
+            (pointChange)="setPin($event)"
+          />
+        } @else {
+          <app-land-map
+            class="flush short"
+            mode="boundary"
+            [point]="pin()"
+            [boundary]="boundary()"
+            [editable]="true"
+            (boundaryChange)="boundary.set($event)"
+          />
+        }
+      </div>
+    } @placeholder {
+      <div class="map-placeholder"></div>
+    }
+
+    <div class="map-status" aria-live="polite">
+      @if (pinIsOutside()) {
+        <p class="banner warn">
+          The location pin is outside the boundary.
+          <button type="button" class="link" (click)="centrePin()">Move Pin Inside Boundary</button>
+        </p>
+      }
+      @if (mismatchMessage()) {
+        <p class="banner warn">
+          {{ mismatchMessage() }}
+          <button type="button" class="link" (click)="useMapAddress()">Use Map Address</button>
+        </p>
+      }
+    </div>
+
+    <div class="methods">
+      @if (mapTab() === 'boundary') {
+        <div class="method-buttons" role="group" aria-label="Boundary Input Method">
+          @for (method of boundaryMethods; track method.value) {
+            <button
+              type="button"
+              class="btn2 sm method"
+              [attr.aria-pressed]="boundaryMethod() === method.value"
+              (click)="selectMethod(method.value)"
+            >
+              {{ method.label }}
+            </button>
           }
         </div>
-      } @placeholder {
-        <div class="map-placeholder"></div>
       }
-
-      @if (pinIsOutside()) {
-        <p class="t-small warn">
-          The location pin is outside the boundary.
-          <button type="button" class="link t-mono" (click)="centrePin()">
-            Move Pin Inside Boundary
-          </button>
-        </p>
+      @if (pinMatchesAddress()) {
+        <span class="matches">
+          <app-icon name="check" [size]="14" />
+          Pin matches the address
+        </span>
       }
+    </div>
 
-      @if (mismatchMessage()) {
-        <p class="t-small warn">
-          {{ mismatchMessage() }}
-          <button type="button" class="link t-mono" (click)="useMapAddress()">
-            Use Map Address
-          </button>
-        </p>
-      }
+    <div class="method-panel" [hidden]="mapTab() !== 'boundary' || boundaryMethod() !== 'survey'">
+      <app-land-survey (boundaryChange)="boundary.set($event)" />
+    </div>
 
-      @if (mapTab() === 'boundary') {
-        <div class="field">
-          <span class="t-micro">Boundary Input Method</span>
-          <app-chip-group
-            label="Boundary Input Method"
-            [chips]="boundaryMethods"
-            [value]="boundaryMethod()"
-            (valueChange)="boundaryMethod.set($event)"
-          />
-        </div>
-      }
-
-      <div [hidden]="mapTab() !== 'boundary' || boundaryMethod() !== 'survey'">
-        <app-land-survey (boundaryChange)="boundary.set($event)" />
-      </div>
-
-      @if (mapTab() === 'boundary' && boundaryMethod() === 'points') {
-        @if (editingPoints()) {
-          <label class="field">
-            <span class="t-micro">Boundary Points (latitude first, one per line)</span>
-            <textarea
-              class="input-field points-input t-mono"
-              rows="6"
-              spellcheck="false"
-              autocapitalize="off"
-              placeholder="6.5244, 3.3792&#10;6&#176;31'30.4&quot;N 3&#176;22'48.0&quot;E"
-              [value]="pointsText()"
-              (input)="onPointsInput(textareaValue($event))"
-            ></textarea>
-            @if (pointsError()) {
-              <span class="t-small warn">{{ pointsError() }}</span>
-            } @else {
-              <span class="t-small muted">
-                Decimal degrees, or degrees, minutes and seconds, from the survey plan. Draw the
-                outline on
-                <a class="link" href="https://geojson.io" target="_blank" rel="noopener"
-                  >geojson.io</a
-                >
-                and paste the GeoJSON here.
-              </span>
-            }
-          </label>
-          <div class="form-actions">
-            <app-button variant="secondary" (pressed)="editingPoints.set(false)">Done</app-button>
-            <button type="button" class="link t-mono" (click)="showGeoJson()">Show as Text</button>
-          </div>
+    @if (mapTab() === 'boundary' && boundaryMethod() === 'points') {
+      <div class="method-panel">
+        <label class="field">
+          Boundary Points or GeoJSON
+          <textarea
+            class="in points-input num"
+            rows="6"
+            spellcheck="false"
+            autocapitalize="off"
+            aria-describedby="land-points-hint"
+            [attr.aria-invalid]="pointsError() ? 'true' : null"
+            placeholder="6.5244, 3.3792&#10;6&#176;31'30.4&quot;N 3&#176;22'48.0&quot;E"
+            [value]="pointsText()"
+            (input)="onPointsInput(textareaValue($event))"
+          ></textarea>
+        </label>
+        @if (pointsError()) {
+          <span id="land-points-hint" class="field-error" role="alert">{{ pointsError() }}</span>
         } @else {
-          <button type="button" class="link t-mono" (click)="openPointsEditor()">
-            Enter Boundary Points
-          </button>
+          <span id="land-points-hint" class="sub">
+            Paste GeoJSON, or one point per line with latitude first, in decimal degrees or degrees,
+            minutes and seconds from the survey plan. Draw the outline on
+            <a href="https://geojson.io" target="_blank" rel="noopener">geojson.io</a> to get
+            GeoJSON.
+          </span>
         }
-      }
-    </div>
-
-    <label class="field">
-      <span class="t-micro">Stated Area</span>
-      <input
-        class="input-field t-mono"
-        type="number"
-        min="0"
-        step="0.01"
-        autocomplete="off"
-        placeholder="Area stated on the deed"
-        [value]="statedArea()"
-        (input)="statedArea.set(value($event))"
-      />
-    </label>
-
-    <div class="field">
-      <span class="t-micro">Unit</span>
-      <app-chip-group
-        label="Unit"
-        [chips]="unitChips"
-        [value]="areaUnit()"
-        [clearable]="true"
-        (valueChange)="areaUnit.set($event)"
-      />
-      @if (statedAreaError()) {
-        <span class="t-small warn">{{ statedAreaError() }}</span>
-      } @else {
-        <span class="t-small muted">Stored as entered, without conversion.</span>
-      }
-    </div>
-
-    <label class="field">
-      <span class="t-micro">Notes</span>
-      <input
-        class="input-field"
-        type="text"
-        autocomplete="off"
-        placeholder="Optional notes"
-        [value]="notes()"
-        (input)="notes.set(value($event))"
-      />
-    </label>
-
-    <div class="form-actions">
-      <app-button [disabled]="!isValid()" [loading]="lands.saving()" (pressed)="save()">
-        Save
-      </app-button>
-      <app-button variant="secondary" (pressed)="cancel()">Cancel</app-button>
-    </div>
-
-    @if (!isEdit()) {
-      <p class="t-small muted">Documents are added afterwards from the land record's page.</p>
+        <div>
+          <button type="button" class="btn2 sm" (click)="showGeoJson()">Show as GeoJSON</button>
+        </div>
+      </div>
     }
+  </section>
+
+  <div class="action-bar">
+    @if (!isEdit()) {
+      <p class="sub">Documents are added afterwards from the land record's page.</p>
+    }
+    <button type="button" class="btn2" (click)="cancel()">Cancel</button>
+    <app-button [disabled]="!isValid()" [loading]="lands.saving()" (pressed)="save()">
+      Save Land Record
+    </app-button>
   </div>
 </div>

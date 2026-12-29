@@ -12,8 +12,11 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import type { GeocodedPlace, LandBoundary, LandSizeUnit } from '@setout/api-client';
 import { ButtonComponent } from '../ui/button.component';
-import { ChipGroupComponent, type Chip } from '../ui/chip-group.component';
-import { TabsComponent, type Tab } from '../ui/tabs.component';
+import type { Chip } from '../ui/chip-group.component';
+import { IconComponent } from '../ui/icon.component';
+import type { Tab } from '../ui/tabs.component';
+import { TopbarComponent } from '../ui/topbar.component';
+import { LandMapSwitchComponent } from './land-map-switch.component';
 import { LandSurveyComponent } from './land-survey.component';
 import { ToastService } from '../toast.service';
 import { LandService } from './land.service';
@@ -35,11 +38,12 @@ import { findLocationMismatch, locationMismatchMessage } from './land-place';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ButtonComponent,
-    ChipGroupComponent,
+    IconComponent,
     LandMapComponent,
+    LandMapSwitchComponent,
     LandSurveyComponent,
-    TabsComponent,
     RouterLink,
+    TopbarComponent,
   ],
   templateUrl: './land-form.component.html',
   styleUrl: './land-form.component.scss',
@@ -86,7 +90,7 @@ export class LandFormComponent {
 
   readonly boundaryMethods: Chip[] = [
     { value: 'draw', label: 'Draw on Map' },
-    { value: 'points', label: 'Enter Boundary Points' },
+    { value: 'points', label: 'Paste GeoJSON' },
     { value: 'survey', label: 'Bearings and Distances' },
   ];
 
@@ -121,11 +125,15 @@ export class LandFormComponent {
     return mismatch ? locationMismatchMessage(mismatch, geocoded, countryName) : '';
   });
 
+  readonly pinMatchesAddress = computed(
+    () => this.pin() !== null && this.geocoded() !== null && this.mismatchMessage() === '',
+  );
+
   readonly unitChips: Chip[] = [
-    { value: 'sqm', label: 'Square Metres' },
-    { value: 'hectare', label: 'Hectares' },
-    { value: 'acre', label: 'Acres' },
-    { value: 'plot', label: 'Plots' },
+    { value: 'sqm', label: 'sqm' },
+    { value: 'hectare', label: 'hectare' },
+    { value: 'acre', label: 'acre' },
+    { value: 'plot', label: 'plot' },
   ];
 
   constructor() {
@@ -261,6 +269,15 @@ export class LandFormComponent {
     }
     if (geocoded.state) {
       this.state.set(geocoded.state);
+    }
+  }
+
+  selectMethod(method: string): void {
+    this.boundaryMethod.set(method);
+    if (method === 'points') {
+      this.openPointsEditor();
+    } else {
+      this.editingPoints.set(false);
     }
   }
 

@@ -1,5 +1,6 @@
-import { ArchiveConfirmComponent } from '../ui/archive-confirm.component';
-import { formatNumber } from '../budget/money';
+import { formatMoney, formatNumber } from '../budget/money';
+import { ChangeHistoryComponent } from '../changes/change-history.component';
+import { formatDay } from '../shared/dates';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,7 +14,7 @@ import {
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import type { LandDocumentKind, LandDocumentRead, LandRead } from '@setout/api-client';
+import type { LandDocumentKind, LandDocumentRead, LandRead, ProjectRead } from '@setout/api-client';
 import { ButtonComponent } from '../ui/button.component';
 import { ChipGroupComponent, type Chip } from '../ui/chip-group.component';
 import { ToastService } from '../toast.service';
@@ -21,27 +22,49 @@ import { LandService } from './land.service';
 import { LandValuationsComponent } from './land-valuations.component';
 import { LandMapComponent, type LandPoint } from './land-map.component';
 import type { RequestStatus } from '../ui/request-status';
-import { TabsComponent, type Tab } from '../ui/tabs.component';
+import { IconComponent } from '../ui/icon.component';
+import type { Tab } from '../ui/tabs.component';
+import { TopbarComponent } from '../ui/topbar.component';
+import { LandMapSwitchComponent } from './land-map-switch.component';
 import { ToggleComponent } from '../ui/toggle.component';
 import { formatAreaIn, pointInRing, ringOf } from './land-geo';
-import { DOCUMENT_KINDS, kindName, statedAreaLabel, unitName, valuationLabel } from './land-labels';
+import {
+  DOCUMENT_KINDS,
+  PROMPTED_KINDS,
+  changeSincePurchase,
+  fileBadge,
+  fullAddressLabel,
+  kindName,
+  statedAreaLabel,
+  unitName,
+  valuationLabel,
+} from './land-labels';
 import { DeleteConfirmDirective, isDeleteConfirmed } from '../ui/delete-confirm.directive';
 import { fileSize } from '../ui/file-size';
+
+const PROJECT_STATUS: Record<string, string> = {
+  active: 'Active',
+  on_hold: 'On Hold',
+  completed: 'Completed',
+  closed: 'Closed',
+};
 
 @Component({
   selector: 'app-land-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    ArchiveConfirmComponent,
-    DeleteConfirmDirective,
     ButtonComponent,
+    ChangeHistoryComponent,
     ChipGroupComponent,
+    DeleteConfirmDirective,
+    IconComponent,
     LandMapComponent,
+    LandMapSwitchComponent,
     LandValuationsComponent,
-    TabsComponent,
-    ToggleComponent,
     RouterLink,
+    ToggleComponent,
+    TopbarComponent,
   ],
   templateUrl: './land-detail.component.html',
   styleUrl: './land-detail.component.scss',
@@ -73,11 +96,31 @@ export class LandDetailComponent {
 
   readonly notSet = '—';
 
-  readonly mapTab = signal<'pin' | 'boundary'>('pin');
+  readonly mapTab = signal<'pin' | 'boundary'>('boundary');
+
+  /** Project summaries by id, for the spending shown beside each project on the land. */
+  readonly projectSummaries = signal<ReadonlyMap<string, ProjectRead>>(new Map());
 
   readonly kindChips: Chip[] = DOCUMENT_KINDS.map((value) => ({ value, label: kindName(value) }));
 
   readonly missing = computed(() => this.land()?.missing_kinds.map(kindName) ?? []);
+
+  /** Kinds with no active document, offered as one-tap upload prompts. */
+  readonly missingChips = computed(() => {
+    const present = new Set(
+      this.documents()
+        .filter((document) => !document.archived_at)
+        .map((document) => document.kind),
+    );
+    return PROMPTED_KINDS.filter((kind) => !present.has(kind)).map((value) => ({
+      value,
+      label: kindName(value),
+    }));
+  });
+
+  readonly historyTarget = computed(() => ({ entity: 'land', id: this.id() }));
+
+  readonly dragging = signal(false);
 
   constructor() {
     effect(() => {
@@ -93,18 +136,79 @@ export class LandDetailComponent {
   }
 
   async load(): Promise<void> {
-    const [land, documents] = await Promise.all([
+    const [land, documents, projects] = await Promise.all([
       this.lands.get(this.id()),
       this.lands.documents(this.id(), this.showArchivedDocuments()),
+      this.lands.projects(this.id()),
     ]);
     this.land.set(land);
+    this.projectSummaries.set(new Map(projects.map((project) => [project.id, project])));
     this.documentsStatus.set(documents ? 'ready' : 'error');
     this.documents.set(documents ?? []);
     this.loading.set(false);
   }
 
-  archivedDocumentsLabel(): string {
-    return this.showArchivedDocuments() ? 'Hide archived' : 'Show archived';
+  addressLine(land: LandRead): string {
+    return fullAddressLabel(land);
+  }
+
+  purchaseDate(land: LandRead): string {
+    return land.purchased_on ? formatDay(land.purchased_on) : this.notSet;
+  }
+
+  changeSincePurchase(land: LandRead): string {
+    return changeSincePurchase(land) || this.notSet;
+  }
+
+  projectStatus(status: string): string {
+    return PROJECT_STATUS[status] ?? status;
+  }
+
+  projectLine(project: LandRead['projects'][number]): string {
+    const parts = [this.projectStatus(project.status)];
+    if (project.archived_at) {
+      parts.push('Archived');
+    }
+    const summary = this.projectSummaries().get(project.id);
+    if (summary) {
+      const spent = formatMoney(
+        summary.spent_amount,
+        summary.currency_code,
+        summary.currency_exponent,
+      );
+      parts.push(`${spent} spent`);
+    }
+    return parts.join(' · ');
+  }
+
+  badge(document: LandDocumentRead): string {
+    return fileBadge(document.content_type, document.filename);
+  }
+
+  documentDetails(document: LandDocumentRead): string {
+    return [this.kindLabel(document), document.notes, this.formatFileSize(document.byte_size)]
+      .filter((part) => !!part)
+      .join(' · ');
+  }
+
+  /** Starts an upload of a missing kind: the kind is preselected before the file picker opens. */
+  uploadKind(kind: LandDocumentKind): void {
+    this.kind.set(kind);
+    this.chooseFile();
+  }
+
+  onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.dragging.set(true);
+  }
+
+  onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragging.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      this.pendingUpload.set(file);
+    }
   }
 
   async setShowArchivedDocuments(on: boolean): Promise<void> {
@@ -271,10 +375,6 @@ export class LandDetailComponent {
     await this.load();
   }
 
-  fileDetails(document: LandDocumentRead): string {
-    return `${this.formatFileSize(document.byte_size)} · stored on this server`;
-  }
-
   formatFileSize(size: number): string {
     return fileSize(size);
   }
@@ -325,6 +425,9 @@ export class LandDetailComponent {
     await this.lands.archiveDocument(document.id);
     this.lastArchived.set(document);
     await this.load();
+    this.toast.show(`${document.filename} archived.`, 'success', {
+      action: { label: 'Undo', run: () => void this.restoreLastArchived() },
+    });
   }
 
   async restoreLastArchived(): Promise<void> {
@@ -348,7 +451,9 @@ export class LandDetailComponent {
   async archive(): Promise<void> {
     await this.lands.archive(this.id());
     await this.load();
-    this.toast.show('Land record archived. Its documents are archived with it.');
+    this.toast.show('Land record archived. Its documents are archived with it.', 'success', {
+      action: { label: 'Undo', run: () => void this.restore() },
+    });
   }
 
   async restore(): Promise<void> {

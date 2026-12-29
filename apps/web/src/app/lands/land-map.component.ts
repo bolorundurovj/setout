@@ -29,7 +29,7 @@ function sameBoundary(a: LandBoundary | null, b: LandBoundary | null): boolean {
 
 const PIN = `<svg viewBox="0 0 24 32" width="24" height="32" aria-hidden="true">
   <path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20c0-6.6-5.4-12-12-12z"
-        fill="var(--accent, #b4530a)" stroke="white" stroke-width="1.5"/>
+        fill="var(--danger, #c0614c)" stroke="white" stroke-width="1.5"/>
   <circle cx="12" cy="12" r="4.5" fill="white"/>
 </svg>`;
 
@@ -69,6 +69,7 @@ export class LandMapComponent {
   private pin: L.Marker | null = null;
   private shape: L.Polygon | null = null;
   private handles: L.Marker[] = [];
+  private corners: L.CircleMarker[] = [];
 
   constructor() {
     const document = inject(DOCUMENT);
@@ -115,7 +116,12 @@ export class LandMapComponent {
   private tiles: L.TileLayer = L.tileLayer('');
 
   private build(element: HTMLElement): L.Map {
-    const map = L.map(element, { attributionControl: true }).setView(WORLD_CENTRE, WORLD_ZOOM);
+    const map = L.map(element, { attributionControl: true, zoomControl: false }).setView(
+      WORLD_CENTRE,
+      WORLD_ZOOM,
+    );
+    // Top left holds the Location Pin and Boundary switch on the record page.
+    L.control.zoom({ position: 'topright' }).addTo(map);
     if (this.editable()) {
       map.on('click', (event: L.LeafletMouseEvent) => this.onClick(event.latlng));
     }
@@ -138,7 +144,9 @@ export class LandMapComponent {
     this.drawPin(map, pinPoint);
     const ring = this.points();
     this.drawShape(map, ring);
-    this.drawHandles(map, this.editable() && this.mode() === 'boundary' ? ring : []);
+    const editingBoundary = this.editable() && this.mode() === 'boundary';
+    this.drawHandles(map, editingBoundary ? ring : []);
+    this.drawCorners(map, editingBoundary ? [] : ring);
     if (!this.fitted && (this.shape || pinPoint)) {
       this.fitView();
       this.fitted = true;
@@ -178,9 +186,9 @@ export class LandMapComponent {
       return;
     }
     this.shape = L.polygon(latLngs, {
-      color: 'var(--accent, #b4530a)',
-      weight: 2,
-      fillOpacity: 0.12,
+      color: 'var(--accent, #22797b)',
+      weight: 2.5,
+      fillOpacity: 0.2,
     }).addTo(map);
   }
 
@@ -192,6 +200,28 @@ export class LandMapComponent {
         handle.setLatLng([lat, lon]);
       } else {
         this.handles.push(this.handleAt(map, lat, lon, index));
+      }
+    });
+  }
+
+  // Read-only corners mark the beacons without the drag handles of the editable map.
+  private drawCorners(map: L.Map, ring: Position[]): void {
+    this.corners.splice(ring.length).forEach((corner) => corner.remove());
+    ring.forEach(([lon, lat], index) => {
+      const corner = this.corners[index];
+      if (corner) {
+        corner.setLatLng([lat, lon]);
+      } else {
+        this.corners.push(
+          L.circleMarker([lat, lon], {
+            radius: 5,
+            weight: 2,
+            color: 'var(--accent, #22797b)',
+            fillColor: 'var(--surface, #ffffff)',
+            fillOpacity: 1,
+            interactive: false,
+          }).addTo(map),
+        );
       }
     });
   }

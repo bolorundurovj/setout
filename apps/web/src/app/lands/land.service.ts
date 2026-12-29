@@ -11,6 +11,7 @@ import {
   LandValuationCreate,
   LandValuationRead,
   LandValuationUpdate,
+  ProjectRead,
   archiveLand,
   archiveLandDocument,
   archiveLandValuation,
@@ -25,6 +26,7 @@ import {
   listLandDocuments,
   listLandValuations,
   listLands,
+  listProjects,
   restoreLand,
   restoreLandDocument,
   restoreLandValuation,
@@ -178,6 +180,20 @@ export class LandService {
     } catch {
       this.error.set('Could not load the land record.');
       return null;
+    }
+  }
+
+  /** Projects on the land with their spending; empty when the list cannot be loaded. */
+  async projects(landId: string): Promise<ProjectRead[]> {
+    try {
+      const page = await this.api.invoke(listProjects, {
+        land_id: landId,
+        include_archived: true,
+        limit: 100,
+      });
+      return page.items;
+    } catch {
+      return [];
     }
   }
 

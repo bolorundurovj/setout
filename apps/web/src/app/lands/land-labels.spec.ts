@@ -1,5 +1,9 @@
 import {
   DOCUMENT_KINDS,
+  changeSincePurchase,
+  compactValuationLabel,
+  fileBadge,
+  fullAddressLabel,
   kindName,
   locationLabel,
   statedAreaLabel,
@@ -66,7 +70,7 @@ describe('land labels', () => {
   it('formats the valuation in its currency', () => {
     expect(
       valuationLabel({ current_value: 450000000, currency_code: 'NGN', currency_exponent: 2 }),
-    ).toContain('4,500,000.00');
+    ).toBe('₦4,500,000');
   });
 
   it('returns empty without a valuation', () => {
@@ -90,5 +94,62 @@ describe('land labels', () => {
     expect(locationLabel({ city: 'Ewuru', state: 'Ogun', address: null, country_name: null })).toBe(
       'Ewuru, Ogun',
     );
+  });
+});
+
+describe('land summary labels', () => {
+  it('shortens the valuation for cards', () => {
+    expect(
+      compactValuationLabel({
+        current_value: 620_000_000,
+        currency_code: 'NGN',
+        currency_exponent: 2,
+      }),
+    ).toBe('₦6.2m');
+    expect(compactValuationLabel({ current_value: null, currency_code: 'NGN' })).toBe('');
+  });
+
+  it('shows the change since purchase only once a later valuation exists', () => {
+    expect(
+      changeSincePurchase({
+        current_value: 6_200_000,
+        purchase_amount: 4_500_000,
+        valuation_count: 2,
+      }),
+    ).toBe('+37.8%');
+    expect(
+      changeSincePurchase({
+        current_value: 4_000_000,
+        purchase_amount: 5_000_000,
+        valuation_count: 3,
+      }),
+    ).toBe('-20%');
+    expect(
+      changeSincePurchase({
+        current_value: 4_500_000,
+        purchase_amount: 4_500_000,
+        valuation_count: 1,
+      }),
+    ).toBe('');
+    expect(
+      changeSincePurchase({ current_value: 10, purchase_amount: null, valuation_count: 2 }),
+    ).toBe('');
+  });
+
+  it('joins the address parts that are present', () => {
+    expect(
+      fullAddressLabel({
+        address: '14 Jacaranda Close',
+        city: 'Ewuru',
+        state: null,
+        country_name: 'Nigeria',
+      }),
+    ).toBe('14 Jacaranda Close, Ewuru, Nigeria');
+  });
+
+  it('labels the file type', () => {
+    expect(fileBadge('application/pdf', 'plan.pdf')).toBe('PDF');
+    expect(fileBadge('image/jpeg', 'deed.jpg')).toBe('IMG');
+    expect(fileBadge('application/octet-stream', 'deed.bin')).toBe('FILE');
   });
 });

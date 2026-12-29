@@ -3,8 +3,6 @@
 :host {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  align-items: flex-start;
 }
 
 .head {
@@ -12,12 +10,75 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  width: 100%;
   flex-wrap: wrap;
+  padding: 18px 20px;
 }
 
-.entry.archived {
-  opacity: 0.72;
+.note {
+  margin: 0;
+  padding: 0 20px 14px;
+}
+
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--hairline);
+
+  &.archived {
+    background: var(--subtle);
+  }
+}
+
+.entry-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.entry-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.entry-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.amount-figure {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.entry-change {
+  font-size: 12px;
+  color: var(--ok-ink);
+
+  &.down {
+    color: var(--danger-ink);
+  }
+}
+
+.entry-actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+}
+
+.link.quiet {
+  color: var(--ink-3);
 }
 
 .confirm-inline {
@@ -28,56 +89,10 @@
 }
 
 .delete-input {
-  width: 90px;
-  padding: 3px 6px;
-  font-size: 12px;
+  width: 110px;
+  height: 34px;
+  font-size: 13px;
   text-transform: uppercase;
-}
-
-.entries {
-  width: 100%;
-  border: 1.5px solid var(--rule);
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.entry {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 18px;
-}
-
-.entry + .entry {
-  border-top: 1px solid var(--hairline);
-}
-
-.entry-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.entry-amount {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.entry-actions {
-  display: flex;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.entry-change {
-  color: var(--ink-3);
 }
 
 .add {
@@ -85,13 +100,18 @@
   flex-direction: column;
   gap: 14px;
   width: 100%;
-  max-width: 720px;
+  padding: 18px 20px;
+  border-top: 1px solid var(--hairline);
+  background: var(--subtle);
+}
+
+.entry .add {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   min-width: 0;
   align-items: flex-start;
 }
@@ -99,43 +119,40 @@
 .amount {
   display: flex;
   align-items: stretch;
-  border: 1.5px solid var(--rule);
-  border-radius: 9px;
+  width: 100%;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
   background: var(--field);
   overflow: hidden;
-  width: 100%;
 
   &:focus-within {
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
   }
 }
 
 .amount-prefix {
   display: flex;
   align-items: center;
-  padding: 0 10px;
-  background: var(--hairline);
-  border-right: 1px solid var(--hairline);
-  font-size: 13px;
+  padding: 0 12px;
+  background: var(--subtle);
+  border-right: 1px solid var(--rule);
+  font-size: 14px;
   color: var(--ink-2);
 }
 
 .amount-input {
   flex: 1;
   min-width: 0;
+  height: 52px;
+  padding: 0 12px;
   border: 0;
   outline: none;
   background: transparent;
-  height: 56px;
-  padding: 0 10px;
-  font-size: 26px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font: 600 24px/1 var(--font-head);
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: inherit;
+  color: var(--ink);
 }
 
 .form-actions {
@@ -143,19 +160,28 @@
   gap: 8px;
 }
 
+.foot {
+  padding: 6px 18px 10px;
+  border-top: 1px solid var(--hairline);
+}
+
 @media (max-width: bp.$phone) {
-  .entry {
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    padding: 14px;
+  .head,
+  .entry,
+  .add {
+    padding-inline: 16px;
   }
 
-  .entry-actions {
-    width: 100%;
+  .note {
+    padding-inline: 16px;
+  }
+
+  .foot {
+    padding-inline: 14px;
   }
 
   .amount-input {
     font-size: 22px;
-    height: 50px;
+    height: 48px;
   }
 }

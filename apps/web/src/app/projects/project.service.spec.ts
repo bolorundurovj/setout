@@ -104,6 +104,29 @@ describe('ProjectService', () => {
     expect(service.projects()[0].archived_at).toBeNull();
   });
 
+  it('loads and pages projects in one status', async () => {
+    result = { items: [project({ id: 'p1', status: 'on_hold' })], total: 2, limit: 1, offset: 0 };
+    const service = configure();
+    await service.load(false, 'on_hold');
+    expect((calls[0][1] as { status: string }).status).toBe('on_hold');
+
+    result = { items: [project({ id: 'p2', status: 'on_hold' })], total: 2, limit: 1, offset: 1 };
+    await service.loadMore();
+    const last = calls.find((call) => (call[1] as { offset?: number })?.offset === 1);
+    expect((last?.[1] as { status: string }).status).toBe('on_hold');
+  });
+
+  it('drops a project from a status filter it no longer matches', async () => {
+    result = page([project({ id: 'p1' }), project({ id: 'p2' })]);
+    const service = configure();
+    await service.load(false, 'active');
+
+    result = project({ id: 'p1', status: 'closed' });
+    await service.update('p1', { status: 'closed' });
+    expect(service.projects().map((p) => p.id)).toEqual(['p2']);
+    expect(service.total()).toBe(1);
+  });
+
   it('only fetches currencies once', async () => {
     result = [{ code: 'NGN', name: 'Nigerian Naira', exponent: 2 }];
     const service = configure();

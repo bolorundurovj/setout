@@ -1,27 +1,38 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import type { LandRead } from '@setout/api-client';
-import { ButtonComponent } from '../ui/button.component';
 import { debounce } from '../ui/debounce';
+import { IconComponent } from '../ui/icon.component';
 import { PaginationComponent } from '../ui/pagination.component';
+import { PAGE_SIZE } from '../ui/paging';
 import { ToggleComponent } from '../ui/toggle.component';
 import { TopbarComponent } from '../ui/topbar.component';
 import { LandService } from './land.service';
-import { kindName, locationLabel, statedAreaLabel, valuationLabel } from './land-labels';
+import {
+  compactValuationLabel,
+  fullAddressLabel,
+  kindName,
+  locationLabel,
+  statedAreaLabel,
+} from './land-labels';
+import { THUMB_HEIGHT, THUMB_WIDTH, landThumb, type LandThumb } from './land-thumb';
 
 @Component({
   selector: 'app-lands',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, PaginationComponent, ToggleComponent, TopbarComponent],
+  imports: [IconComponent, PaginationComponent, RouterLink, ToggleComponent, TopbarComponent],
   templateUrl: './lands.component.html',
   styleUrl: './lands.component.scss',
 })
 export class LandsComponent {
   readonly lands = inject(LandService);
-  private readonly router = inject(Router);
 
+  readonly pageSize = PAGE_SIZE;
   readonly notSet = '—';
+  readonly keyDocumentsNote =
+    'Key documents are the Certificate of Occupancy, Survey Plan and Deed. Other documents can be stored but are not required.';
+  readonly viewBox = `0 0 ${THUMB_WIDTH} ${THUMB_HEIGHT}`;
 
   readonly search = signal('');
   readonly includeArchived = signal(false);
@@ -53,33 +64,32 @@ export class LandsComponent {
     await this.lands.goTo(page);
   }
 
-  open(landId: string): void {
-    void this.router.navigate(['/lands', landId]);
-  }
-
-  newLand(): void {
-    void this.router.navigate(['/lands/new']);
-  }
-
-  countLabel(): string {
-    const total = this.lands.total();
-    return `${total} ${total === 1 ? 'land record' : 'land records'}`;
-  }
-
-  archivedLabel(): string {
-    return this.includeArchived() ? 'Hide archived' : 'Show archived';
+  thumb(land: LandRead): LandThumb | null {
+    const pin =
+      land.latitude !== null && land.longitude !== null
+        ? { lat: Number(land.latitude), lon: Number(land.longitude) }
+        : null;
+    return landThumb(land.boundary, pin);
   }
 
   location(land: LandRead): string {
-    return locationLabel(land) || this.notSet;
+    return fullAddressLabel(land) || locationLabel(land) || 'No address';
   }
 
   valuation(land: LandRead): string {
-    return valuationLabel(land) || this.notSet;
+    return compactValuationLabel(land) || this.notSet;
   }
 
   statedArea(land: LandRead): string {
     return statedAreaLabel(land) || this.notSet;
+  }
+
+  missingCountLabel(land: LandRead): string {
+    const missing = land.missing_kinds;
+    if (missing.length === 1) {
+      return `${kindName(missing[0])} missing`;
+    }
+    return `${missing.length} key documents missing`;
   }
 
   missingDocumentsLabel(land: LandRead): string {
@@ -92,13 +102,5 @@ export class LandsComponent {
   documentsLabel(land: LandRead): string {
     const count = land.document_count;
     return `${count} ${count === 1 ? 'document' : 'documents'}`;
-  }
-
-  projectsLabel(land: LandRead): string {
-    const count = land.projects.length;
-    if (count === 0) {
-      return 'No projects';
-    }
-    return `${count} ${count === 1 ? 'project' : 'projects'}`;
   }
 }

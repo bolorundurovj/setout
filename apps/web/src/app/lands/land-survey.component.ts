@@ -8,8 +8,8 @@ import {
   signal,
 } from '@angular/core';
 import type { LandBoundary } from '@setout/api-client';
-import { ButtonComponent } from '../ui/button.component';
 import { debounce } from '../ui/debounce';
+import { IconComponent } from '../ui/icon.component';
 import { OptionPickerComponent, type Option } from '../ui/option-picker.component';
 import { boundaryOf, polygonAreaSqm } from './land-geo';
 import { GRIDS, gridOf, toPositions } from './land-grid';
@@ -19,7 +19,7 @@ import { closureNote, isValidLeg, runTraverse, type Leg } from './land-traverse'
   selector: 'app-land-survey',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonComponent, OptionPickerComponent],
+  imports: [IconComponent, OptionPickerComponent],
   templateUrl: './land-survey.component.html',
   styleUrl: './land-survey.component.scss',
 })
@@ -73,6 +73,8 @@ export class LandSurveyComponent {
     }
     return closureNote(runTraverse(start, legs).misclosure, legs);
   });
+
+  readonly closes = computed(() => this.closure().startsWith('Closes'));
 
   value(event: Event): string {
     return (event.target as HTMLInputElement).value;

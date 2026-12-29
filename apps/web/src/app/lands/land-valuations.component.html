@@ -1,19 +1,22 @@
 <div class="head">
-  <h2 class="t-heading">Valuations</h2>
-  <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-    {{ archivedLabel() }}
-  </app-toggle>
+  <h2 id="land-valuations" class="h2">Valuations</h2>
+  @if (!adding()) {
+    <button type="button" class="btn2 sm" (click)="open()">
+      <app-icon name="plus" [size]="14" />
+      {{ hasPurchasePrice() ? 'New Valuation' : 'New Purchase Price' }}
+    </button>
+  }
 </div>
 
 @if (status() === 'error') {
-  <p class="banner warn t-small">Could not load the valuations.</p>
+  <p class="note"><span class="banner warn">Could not load the valuations.</span></p>
 }
 
 @if (rows().length === 0) {
   @if (status() === 'ready') {
-    <p class="t-small muted">No valuations yet. Start with the purchase price.</p>
+    <p class="note t-small muted">No valuations yet. Start with the purchase price.</p>
   } @else if (status() === 'loading') {
-    <p class="t-small muted">Loading valuations…</p>
+    <p class="note t-small muted" role="status">Loading valuations…</p>
   }
 } @else {
   <div class="entries">
@@ -22,7 +25,7 @@
         @if (editing() === row.id) {
           <div class="add">
             <label class="field">
-              <span class="t-micro">Amount (required)</span>
+              <span>Amount (required)</span>
               <span class="amount">
                 <span class="amount-prefix t-mono">{{ symbol() }}</span>
                 <input
@@ -36,9 +39,9 @@
               </span>
             </label>
             <label class="field">
-              <span class="t-micro">Date (required)</span>
+              <span>Date (required)</span>
               <input
-                class="input-field t-mono"
+                class="in t-mono"
                 type="date"
                 aria-label="Edit valuation date"
                 [value]="editValuedOn()"
@@ -46,9 +49,9 @@
               />
             </label>
             <label class="field">
-              <span class="t-micro">Notes</span>
+              <span>Notes</span>
               <input
-                class="input-field"
+                class="in"
                 type="text"
                 autocomplete="off"
                 aria-label="Edit valuation notes"
@@ -69,21 +72,20 @@
           </div>
         } @else {
           <span class="entry-info">
-            <span class="t-body">
+            <span class="entry-label">
               {{ label(row) }}
               @if (row.archived_at) {
-                <span class="t-small muted">&middot; archived</span>
+                <span class="tag">Archived</span>
               }
             </span>
-            <span class="t-small muted">{{ row.valued_on }}</span>
-            @if (row.notes) {
-              <span class="t-micro">{{ row.notes }}</span>
-            }
+            <span class="sub">{{ dateLine(row) }}</span>
           </span>
           <span class="entry-amount">
-            <span class="t-body t-mono">{{ amountLabel(row) }}</span>
-            @if (percentChange(i)) {
-              <span class="t-micro entry-change">{{ percentChange(i) }}</span>
+            <span class="num amount-figure">{{ amountLabel(row) }}</span>
+            @if (percentChange(i); as change) {
+              <span class="num entry-change" [class.down]="change.startsWith('-')">
+                {{ change }}
+              </span>
             }
           </span>
           <span class="entry-actions">
@@ -92,29 +94,27 @@
                 <span class="confirm-inline">
                   <input
                     appDeleteConfirm
-                    class="input-field delete-input"
+                    class="in delete-input"
                     [value]="deleteConfirmationText()"
                     (input)="deleteConfirmationText.set(value($event))"
                   />
                   <button
                     type="button"
-                    class="link t-mono"
+                    class="link"
                     [disabled]="!canConfirmDelete()"
                     (click)="deletePermanently(row)"
                   >
                     Delete
                   </button>
-                  <button type="button" class="link t-mono" (click)="cancelDelete()">Cancel</button>
+                  <button type="button" class="link quiet" (click)="cancelDelete()">Cancel</button>
                 </span>
               } @else {
-                <button type="button" class="link t-mono" (click)="restore(row)">Restore</button>
-                <button type="button" class="link t-mono" (click)="requestDelete(row.id)">
-                  Delete
-                </button>
+                <button type="button" class="link" (click)="restore(row)">Restore</button>
+                <button type="button" class="link" (click)="requestDelete(row.id)">Delete</button>
               }
             } @else {
-              <button type="button" class="link t-mono" (click)="startEdit(row)">Edit</button>
-              <app-archive-confirm text="Archive" (confirmed)="archive(row)" />
+              <button type="button" class="link" (click)="startEdit(row)">Edit</button>
+              <button type="button" class="link quiet" (click)="archive(row)">Archive</button>
             }
           </span>
         }
@@ -124,16 +124,16 @@
 }
 
 @if (lastArchived(); as archived) {
-  <p class="t-small muted">
+  <p class="note t-small muted">
     {{ label(archived) }} of {{ amountLabel(archived) }} was archived.
-    <button type="button" class="link t-mono" (click)="restoreLastArchived()">Restore</button>
+    <button type="button" class="link" (click)="restoreLastArchived()">Restore</button>
   </p>
 }
 
 @if (adding()) {
-  <div class="card add">
+  <div class="add">
     <div class="field">
-      <span class="t-micro">Valuation Type</span>
+      <span>Valuation Type</span>
       <app-chip-group
         label="Valuation Type"
         [chips]="kindChips()"
@@ -144,13 +144,13 @@
 
     @if (landCurrency()) {
       <div class="field">
-        <span class="t-micro">Currency</span>
+        <span>Currency</span>
         <app-currency-pill [code]="landCurrency()" />
         <span class="t-small muted">Set by the first entry so values can be compared.</span>
       </div>
     } @else {
       <div class="field">
-        <span class="t-micro">Currency (required)</span>
+        <span>Currency (required)</span>
         <app-chip-group
           label="Currency"
           [chips]="currencyChips()"
@@ -162,7 +162,7 @@
     }
 
     <label class="field">
-      <span class="t-micro">Amount (required)</span>
+      <span>Amount (required)</span>
       <span class="amount">
         <span class="amount-prefix t-mono">{{ symbol() }}</span>
         <input
@@ -182,9 +182,9 @@
     </label>
 
     <label class="field">
-      <span class="t-micro">Date (required)</span>
+      <span>Date (required)</span>
       <input
-        class="input-field t-mono"
+        class="in t-mono"
         type="date"
         [value]="valuedOn()"
         (input)="valuedOn.set(value($event))"
@@ -192,9 +192,9 @@
     </label>
 
     <label class="field">
-      <span class="t-micro">Notes</span>
+      <span>Notes</span>
       <input
-        class="input-field"
+        class="in"
         type="text"
         autocomplete="off"
         placeholder="Valuer or reason"
@@ -210,8 +210,10 @@
       <app-button variant="secondary" (pressed)="cancel()">Cancel</app-button>
     </div>
   </div>
-} @else {
-  <app-button variant="secondary" (pressed)="open()">
-    {{ hasPurchasePrice() ? 'New Valuation' : 'New Purchase Price' }}
-  </app-button>
 }
+
+<div class="foot">
+  <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
+    Show Archived
+  </app-toggle>
+</div>

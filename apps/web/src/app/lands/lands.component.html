@@ -1,29 +1,35 @@
-<app-topbar title="Land" [subtitle]="countLabel()">
-  <app-button (pressed)="newLand()">New Land Record</app-button>
+<app-topbar title="Land" eyebrow="Plots, their boundaries, documents and value">
+  <a class="btn" routerLink="/lands/new">
+    <app-icon name="plus" />
+    New Land Record
+  </a>
 </app-topbar>
 
 <div class="page">
   <div class="controls">
-    <input
-      class="input-field search"
-      type="search"
-      placeholder="Search land records"
-      aria-label="Search land records"
-      [value]="search()"
-      (input)="onSearch($event)"
-    />
+    <label class="search">
+      <app-icon name="search" />
+      <input
+        type="search"
+        placeholder="Search land records"
+        aria-label="Search land records"
+        [value]="search()"
+        (input)="onSearch($event)"
+      />
+    </label>
     <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-      {{ archivedLabel() }}
+      Show Archived
     </app-toggle>
   </div>
 
   @if (lands.error()) {
-    <p class="t-small error">{{ lands.error() }}</p>
+    <p class="banner danger" role="alert">{{ lands.error() }}</p>
   }
 
   @if (lands.lands().length === 0) {
     @if (lands.status() === 'ready') {
-      <div class="card">
+      <div class="card empty">
+        <app-icon name="land" [size]="24" />
         <p class="t-body">
           {{ search() ? 'No land records match your search.' : 'No land records yet.' }}
         </p>
@@ -32,61 +38,115 @@
         </p>
       </div>
     } @else if (lands.status() !== 'error') {
-      <p class="t-small muted">Loading land records…</p>
+      <p class="t-small muted" role="status">Loading land records…</p>
     }
   } @else {
-    <div class="table">
-      <div class="row head">
-        <span class="t-micro">Land</span>
-        <span class="t-micro">Location</span>
-        <span class="t-micro right">Stated Area</span>
-        <span class="t-micro right">Valuation</span>
-        <span class="t-micro right">Documents</span>
-      </div>
-
+    <ul class="grid" aria-label="Land records">
       @for (land of lands.lands(); track land.id) {
-        <button
-          type="button"
-          class="row"
-          [class.archived]="land.archived_at"
-          (click)="open(land.id)"
-        >
-          <span class="name-cell">
-            <span class="land-name">{{ land.name }}</span>
-            <span class="t-micro">
-              {{ projectsLabel(land) }}
-              @if (land.archived_at) {
-                &middot; archived
+        <li>
+          <a
+            class="card land"
+            [class.archived]="land.archived_at"
+            [routerLink]="['/lands', land.id]"
+          >
+            @if (thumb(land); as t) {
+              <svg
+                class="thumb"
+                [attr.viewBox]="viewBox"
+                preserveAspectRatio="xMidYMid slice"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <g transform="scale(0.5625)">
+                  <path class="road" d="M0 250 L800 140" stroke-width="22" />
+                  <path class="road main" d="M520 0 L640 320" stroke-width="30" />
+                  <path class="road" d="M120 0 L210 320" stroke-width="14" />
+                  <path class="road" d="M0 80 L420 20" stroke-width="10" />
+                  <rect class="building" x="40" y="110" width="60" height="40" rx="4" />
+                  <rect class="building" x="250" y="60" width="70" height="44" rx="4" />
+                  <rect class="building" x="660" y="40" width="90" height="60" rx="4" />
+                  <rect class="green" x="690" y="230" width="80" height="60" rx="4" />
+                </g>
+                @if (t.points) {
+                  <polygon class="plot" [attr.points]="t.points" />
+                  @for (corner of t.corners; track $index) {
+                    <circle class="corner" [attr.cx]="corner[0]" [attr.cy]="corner[1]" r="2.8" />
+                  }
+                }
+                @if (t.pin; as pin) {
+                  <g
+                    [attr.transform]="
+                      'translate(' + (pin[0] - 13.5) + ' ' + (pin[1] - 33.75) + ') scale(0.5625)'
+                    "
+                  >
+                    <path
+                      class="pin"
+                      d="M24 0c-14 0-24 10-24 23 0 17 24 37 24 37s24-20 24-37C48 10 38 0 24 0z"
+                    />
+                    <circle class="pin-dot" cx="24" cy="23" r="7" />
+                  </g>
+                }
+              </svg>
+            } @else {
+              <span class="thumb empty-thumb" aria-hidden="true">
+                <app-icon name="land" [size]="28" />
+              </span>
+            }
+
+            <span class="body">
+              <span class="titles">
+                <span class="name">
+                  {{ land.name }}
+                  @if (land.archived_at) {
+                    <span class="tag">Archived</span>
+                  }
+                </span>
+                <span class="sub">{{ location(land) }}</span>
+              </span>
+
+              <span class="figures">
+                <span class="figure">
+                  <span class="lbl">Area</span>
+                  <span class="num">{{ statedArea(land) }}</span>
+                </span>
+                <span class="figure">
+                  <span class="lbl">Valuation</span>
+                  <span class="num">{{ valuation(land) }}</span>
+                </span>
+                <span class="figure">
+                  <span class="lbl">Projects</span>
+                  <span class="num">{{ land.projects.length }}</span>
+                </span>
+              </span>
+
+              @if (land.missing_kinds.length) {
+                <span class="tag warn documents" [title]="keyDocumentsNote">
+                  {{ missingCountLabel(land) }}
+                </span>
+              } @else {
+                <span class="tag ok documents" [title]="keyDocumentsNote">
+                  Key documents present
+                </span>
               }
+              <span class="visually-hidden">
+                @if (land.missing_kinds.length > 1) {
+                  {{ missingDocumentsLabel(land) }}.
+                }
+                {{ documentsLabel(land) }}.
+              </span>
             </span>
-          </span>
-
-          <span class="t-small">{{ location(land) }}</span>
-
-          <span class="right t-mono figure">{{ statedArea(land) }}</span>
-
-          <span class="right t-mono figure">{{ valuation(land) }}</span>
-
-          <span class="right documents">
-            <span class="t-small" [class.muted]="land.missing_kinds.length === 0">
-              {{ missingDocumentsLabel(land) }}
-            </span>
-            <span class="t-micro">{{ documentsLabel(land) }}</span>
-          </span>
-        </button>
+          </a>
+        </li>
       }
-    </div>
+    </ul>
 
-    <app-pagination
-      [total]="lands.total()"
-      [page]="lands.page()"
-      noun="land records"
-      (pageChange)="goTo($event)"
-    />
-
-    <p class="t-small muted">
-      The Documents column tracks the Certificate of Occupancy, Survey Plan and Deed. Other
-      documents can be stored but are not required.
-    </p>
+    @if (lands.total() > pageSize || lands.page() > 1) {
+      <app-pagination
+        [total]="lands.total()"
+        [page]="lands.page()"
+        noun="land records"
+        (pageChange)="goTo($event)"
+      />
+    }
   }
 </div>

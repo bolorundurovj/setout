@@ -6,16 +6,19 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { ProjectRead, ProjectStatus } from '@setout/api-client';
 import { formatMoney, DEFAULT_CURRENCY } from '../budget/money';
+import { NewExpenseService } from '../expenses/new-expense.service';
 import { ButtonComponent } from '../ui/button.component';
 import { budgetBar } from '../ui/budget-bar';
-import { ChipGroupComponent, type Chip } from '../ui/chip-group.component';
-import { CurrencyPillComponent } from '../ui/currency-pill.component';
+import { IconComponent } from '../ui/icon.component';
+import { OptionPickerComponent, type Option } from '../ui/option-picker.component';
 import { InfiniteScrollDirective } from '../ui/infinite-scroll.directive';
+import { SCROLL_PAGE_SIZE } from '../ui/paging';
 import { ToggleComponent } from '../ui/toggle.component';
 import { TopbarComponent } from '../ui/topbar.component';
 import { ToastService } from '../toast.service';
@@ -33,6 +36,26 @@ const STATUS_LINES: Record<ProjectStatus, string> = {
   closed: 'Closed. It can be archived.',
 };
 
+export const STATUS_NAMES: Record<ProjectStatus, string> = {
+  active: 'Active',
+  on_hold: 'On Hold',
+  completed: 'Completed',
+  closed: 'Closed',
+};
+
+const STATUS_TONES: Record<ProjectStatus, string> = {
+  active: 'ok',
+  on_hold: 'warn',
+  completed: 'info',
+  closed: '',
+};
+
+const STATUSES: ProjectStatus[] = ['active', 'on_hold', 'completed', 'closed'];
+
+function isStatus(value: string): value is ProjectStatus {
+  return (STATUSES as string[]).includes(value);
+}
+
 @Component({
   selector: 'app-projects',
   standalone: true,
@@ -42,9 +65,10 @@ const STATUS_LINES: Record<ProjectStatus, string> = {
     DeleteConfirmDirective,
     FormsModule,
     ButtonComponent,
-    ChipGroupComponent,
-    CurrencyPillComponent,
+    IconComponent,
     InfiniteScrollDirective,
+    OptionPickerComponent,
+    RouterLink,
     ToggleComponent,
     TopbarComponent,
   ],
@@ -56,31 +80,39 @@ export class ProjectsComponent {
   readonly lands = inject(LandService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly newExpenses = inject(NewExpenseService);
 
   readonly notSet = '—';
 
-  readonly summaryLine = computed(() => {
+  readonly status = input('');
+  readonly filter = computed<ProjectStatus | ''>(() => {
+    const value = this.status() ?? '';
+    return isStatus(value) ? value : '';
+  });
+
+  readonly filters = computed(() => {
     const summary = this.projects.summary();
-    if (!summary) {
-      return '';
-    }
-    const parts = [`${summary.total} ${summary.total === 1 ? 'project' : 'projects'}`];
-    if (summary.closed) {
-      parts.push(`${summary.closed} closed`);
-    }
-    if (summary.archived) {
-      parts.push(`${summary.archived} archived`);
-    }
-    return parts.join(' · ');
+    return [
+      { value: '' as const, label: 'All', count: summary?.total ?? null },
+      ...STATUSES.map((value) => ({
+        value,
+        label: STATUS_NAMES[value],
+        count: summary ? summary[value] : null,
+      })),
+    ];
+  });
+
+  readonly filterName = computed(() => {
+    const filter = this.filter();
+    return filter ? STATUS_NAMES[filter] : '';
   });
 
   readonly summaryFigure = computed(() => {
     const codes = this.projects.summary()?.currency_codes ?? [];
-    if (codes.length === 0) {
-      return '';
-    }
-    return codes.length === 1 ? `All in ${codes[0]}` : `${codes.length} currencies`;
+    return codes.length > 1 ? `${codes.length} currencies` : '';
   });
+
+  readonly pageSize = SCROLL_PAGE_SIZE;
 
   readonly pending = signal<{ id: string; action: 'close' | 'archive' | 'delete' } | null>(null);
   readonly deleteConfirmationText = signal('');
@@ -94,15 +126,21 @@ export class ProjectsComponent {
   readonly notes = signal('');
   readonly landId = signal('');
 
-  readonly landChips = computed<Chip[]>(() => [
-    { value: '', label: 'No land' },
+  readonly landOptions = computed<Option[]>(() => [
+    { value: '', label: 'No land record' },
     ...this.lands
       .choices()
       .map((land) => ({ value: land.id, label: land.name, detail: locationLabel(land) })),
   ]);
 
   constructor() {
-    void this.projects.load();
+    effect(() => {
+      const filter = this.filter();
+      untracked(() => {
+        this.pending.set(null);
+        void this.projects.load(this.includeArchived(), filter || null);
+      });
+    });
     void this.projects.loadCurrencies();
     void this.lands.loadChoices();
     effect(() => {
@@ -120,10 +158,40 @@ export class ProjectsComponent {
     void this.router.navigate(['/projects', id]);
   }
 
-  addExpense(id: string): void {
-    void this.router.navigate(['/projects', id, 'expenses'], {
-      queryParams: { expense: 'new' },
+  selectFilter(value: ProjectStatus | ''): void {
+    void this.router.navigate([], {
+      queryParams: { status: value || null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
     });
+  }
+
+  addExpense(id: string): void {
+    this.newExpenses.open(id);
+  }
+
+  setBudget(id: string): void {
+    void this.router.navigate(['/projects', id, 'budget']);
+  }
+
+  statusName(project: ProjectRead): string {
+    return project.archived_at ? 'Archived' : STATUS_NAMES[project.status];
+  }
+
+  statusTone(project: ProjectRead): string {
+    return project.archived_at ? '' : STATUS_TONES[project.status];
+  }
+
+  placeLine(project: ProjectRead): string {
+    return `${project.currency_code} · ${project.land_name ?? 'no land record'}`;
+  }
+
+  isNearBudget(project: ProjectRead): boolean {
+    return (
+      project.budgeted_amount > 0 &&
+      !this.isOverBudget(project) &&
+      project.spent_amount >= project.budgeted_amount * 0.9
+    );
   }
 
   importWorkbook(): void {
@@ -187,14 +255,10 @@ export class ProjectsComponent {
     }
   }
 
-  archivedLabel(): string {
-    return this.includeArchived() ? 'Hide archived' : 'Show archived';
-  }
-
   async setIncludeArchived(value: boolean): Promise<void> {
     this.pending.set(null);
     this.includeArchived.set(value);
-    await this.projects.load(value);
+    await this.projects.load(value, this.filter() || null);
   }
 
   spentLabel(project: ProjectRead): string {
@@ -206,7 +270,7 @@ export class ProjectsComponent {
   }
 
   varianceLabel(project: ProjectRead): string {
-    return this.isOverBudget(project) ? 'Over budget by' : 'Remaining';
+    return this.isOverBudget(project) ? 'Over Budget' : 'Remaining';
   }
 
   variance(project: ProjectRead): string {

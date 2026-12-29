@@ -295,6 +295,21 @@ describe('LandFormComponent', () => {
     expect(component.pointsText().split('\n')[0]).toBe('6.5244, 3.3792');
   });
 
+  it('opens the point editor with the saved boundary when Paste GeoJSON is chosen', async () => {
+    const component = await render();
+    component.onPointsInput(['6.5244, 3.3792', '6.5251, 3.3792', '6.5251, 3.3799'].join('\n'));
+    component.pointsText.set('');
+
+    component.selectMethod('points');
+
+    expect(component.editingPoints()).toBe(true);
+    expect(component.pointsText().split('\n').length).toBe(3);
+
+    component.selectMethod('survey');
+
+    expect(component.editingPoints()).toBe(false);
+  });
+
   it('shows the boundary as GeoJSON', async () => {
     const component = await render();
     component.onPointsInput(['6.5244, 3.3792', '6.5251, 3.3792', '6.5251, 3.3799'].join('\n'));
@@ -402,6 +417,14 @@ describe('LandFormComponent', () => {
       await component.setPin({ lat: 6.5, lon: 3.3 });
 
       expect(component.mismatchMessage()).toBe('');
+      expect(component.pinMatchesAddress()).toBe(true);
+    });
+
+    it('does not claim a match before the map address arrives', async () => {
+      const component = await render();
+      component.pin.set({ lat: 6.5, lon: 3.3 });
+
+      expect(component.pinMatchesAddress()).toBe(false);
     });
 
     it('reports a state mismatch when the pin is in another state', async () => {

@@ -1,6 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { LandDocumentRead, LandDocumentUpdate, LandRead } from '@setout/api-client';
+import type {
+  LandDocumentRead,
+  LandDocumentUpdate,
+  LandRead,
+  ProjectRead,
+} from '@setout/api-client';
+import { ChangeService } from '../changes/change.service';
 import { ToastService } from '../toast.service';
 import { LandDetailComponent } from './land-detail.component';
 import { LandService } from './land.service';
@@ -60,15 +66,21 @@ describe('LandDetailComponent', () => {
   let edited: { id: string; body: LandDocumentUpdate }[];
   let archived: string[];
   let restored: string[];
-  let toasts: { message: string; type: string }[];
+  let toasts: { message: string; type: string; action?: { label: string; run: () => void } }[];
+  let landRestores: number;
   let navigations: unknown[][];
 
-  async function render(row: LandRead | null = land(), documents: LandDocumentRead[] = []) {
+  async function render(
+    row: LandRead | null = land(),
+    documents: LandDocumentRead[] = [],
+    projects: Partial<ProjectRead>[] = [],
+  ) {
     uploads = [];
     edited = [];
     archived = [];
     restored = [];
     toasts = [];
+    landRestores = 0;
     navigations = [];
 
     const lands = {
@@ -76,6 +88,7 @@ describe('LandDetailComponent', () => {
       error: () => null,
       get: async () => row,
       documents: async () => documents,
+      projects: async () => projects,
       documentUrl: (id: string) => `http://api/api/land-documents/${id}/file`,
       createDocument: async (_landId: string, kind: string, file: File, notes?: string | null) => {
         uploads.push({ kind, file, notes: notes ?? null });
@@ -96,7 +109,9 @@ describe('LandDetailComponent', () => {
         restored.push(id);
       },
       archive: async () => undefined,
-      restore: async () => undefined,
+      restore: async () => {
+        landRestores += 1;
+      },
       delete: async () => undefined,
       deleteDocument: async () => undefined,
       deleteValuation: async () => undefined,
@@ -109,8 +124,23 @@ describe('LandDetailComponent', () => {
         provideRouter([]),
         { provide: LandService, useValue: lands },
         {
+          provide: ChangeService,
+          useValue: {
+            forTarget: () => ({ rows: [], total: 0, loading: false }),
+            status: () => 'ready',
+            load: async () => undefined,
+            loadMore: async () => undefined,
+          },
+        },
+        {
           provide: ToastService,
-          useValue: { show: (message: string, type = 'success') => toasts.push({ message, type }) },
+          useValue: {
+            show: (
+              message: string,
+              type = 'success',
+              options: { action?: { label: string; run: () => void } } = {},
+            ) => toasts.push({ message, type, action: options.action }),
+          },
         },
       ],
     });
@@ -186,6 +216,54 @@ describe('LandDetailComponent', () => {
     expect(component.lastArchived()).toBeNull();
   });
 
+  it('prompts for each kind without an active document', async () => {
+    const { component } = await render(land(), [
+      landDocument({ kind: 'survey_plan' }),
+      landDocument({ id: 'd2', kind: 'deed', archived_at: '2026-01-02T00:00:00Z' }),
+    ]);
+    expect(component.missingChips().map((chip) => chip.value)).toEqual([
+      'certificate_of_occupancy',
+      'deed',
+      'architectural_plan',
+      'receipt',
+    ]);
+  });
+
+  it('preselects the kind of a missing document prompt', async () => {
+    const { component } = await render();
+    component.uploadKind('deed');
+    expect(component.kind()).toBe('deed');
+  });
+
+  it('keeps a dropped file for upload', async () => {
+    const { component } = await render();
+    const file = new File(['a deed'], 'deed.pdf', { type: 'application/pdf' });
+    component.onDrop({
+      preventDefault: () => undefined,
+      dataTransfer: { files: [file] },
+    } as unknown as DragEvent);
+    expect(component.pendingUpload()).toBe(file);
+    expect(component.dragging()).toBe(false);
+  });
+
+  it('describes a document by kind, notes and size', async () => {
+    const { component } = await render();
+    expect(component.documentDetails(landDocument({ notes: 'Signed copy' }))).toBe(
+      'Certificate of Occupancy · Signed copy · 2 KB',
+    );
+    expect(component.badge(landDocument())).toBe('PDF');
+  });
+
+  it('archives the land record with an Undo action that restores it', async () => {
+    const { component } = await render();
+    await component.archive();
+    const toast = toasts.at(-1);
+    expect(toast?.action?.label).toBe('Undo');
+    toast?.action?.run();
+    await Promise.resolve();
+    expect(landRestores).toBe(1);
+  });
+
   it('builds the download URL from the API root', async () => {
     const { component } = await render(land(), [landDocument()]);
     expect(component.href(landDocument())).toBe('http://api/api/land-documents/d1/file');
@@ -205,6 +283,17 @@ describe('LandDetailComponent', () => {
       }),
     );
     expect(element.textContent).toContain('The house');
+  });
+
+  it('shows what each project on the land has spent', async () => {
+    const { element } = await render(
+      land({
+        projects: [{ id: 'p1', name: 'The house', status: 'active', archived_at: null }],
+      }),
+      [],
+      [{ id: 'p1', spent_amount: 232630000, currency_code: 'NGN', currency_exponent: 2 }],
+    );
+    expect(element.textContent).toContain('Active · ₦2,326,300 spent');
   });
 
   it('hides the map without a pin or boundary', async () => {
@@ -286,11 +375,11 @@ describe('LandDetailComponent', () => {
     });
 
     expect(component.mapTabs(both).map((tab) => tab.value)).toEqual(['pin', 'boundary']);
-    expect(component.shownMap(both)).toBe('pin');
-
-    component.mapTab.set('boundary');
-
     expect(component.shownMap(both)).toBe('boundary');
+
+    component.mapTab.set('pin');
+
+    expect(component.shownMap(both)).toBe('pin');
   });
 
   it('ignores the selected tab when its map is missing', async () => {

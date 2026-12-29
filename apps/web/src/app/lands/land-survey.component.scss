@@ -6,62 +6,170 @@
   gap: 14px;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+.beacon {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 240px));
+  align-items: start;
+  gap: 14px;
 }
 
-.pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+.field {
+  min-width: 0;
 }
 
 .legs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--surface);
 }
 
-.leg {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 12px;
+.t {
+  min-width: 560px;
+
+  td {
+    padding-block: 10px;
+  }
+}
+
+.leg-number {
+  font-weight: 600;
+}
+
+.cell {
+  width: 84px;
+  height: 38px;
+  padding: 0 10px;
+
+  &.wide {
+    width: 110px;
+  }
+}
+
+.remove {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
   align-items: center;
-}
-
-.leg.head {
-  gap: 12px;
-}
-
-.bearing,
-.distance {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.bearing .input-field {
-  width: 100%;
-  min-width: 0;
-}
-
-.unit {
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
   color: var(--ink-3);
-  font-size: 13px;
-  flex: none;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--hover);
+    color: var(--danger-ink);
+  }
 }
 
-.form-actions {
+.foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.closure {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--warn-surface);
+  color: var(--warn-ink);
+  font-size: 13px;
+  font-weight: 500;
+
+  &.closes {
+    background: var(--ok-surface);
+    color: var(--ok-ink);
+  }
 }
 
 @media (max-width: bp.$narrow) {
-  .pair {
-    grid-template-columns: 1fr;
+  .beacon {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .grid-field {
+    grid-column: 1 / -1;
+  }
+}
+
+// Each leg stacks as a small card with captioned inputs.
+@media (max-width: bp.$phone) {
+  .beacon {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .legs {
+    overflow: visible;
+  }
+
+  .t {
+    min-width: 0;
+
+    thead {
+      display: none;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    td {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 0;
+      border: 0;
+    }
+
+    td[data-label]:not(.leg-number)::before {
+      content: attr(data-label);
+      font: 500 12px/1.3 var(--font-text);
+      color: var(--ink-3);
+    }
+
+    td {
+      order: 2;
+    }
+
+    .leg-number {
+      order: 0;
+      flex-direction: row;
+      align-items: center;
+    }
+
+    .leg-number::before {
+      content: 'Leg\00a0';
+    }
+
+    .remove-cell {
+      order: 1;
+      align-items: flex-end;
+    }
+  }
+
+  .cell,
+  .cell.wide {
+    width: 100%;
   }
 }

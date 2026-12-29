@@ -1,68 +1,188 @@
 @use '../shared/breakpoints' as bp;
 
-.back {
-  align-self: flex-start;
-  font-size: 13px;
-}
-
-.head {
+.section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 16px;
+  padding: 22px;
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
+.section.flush {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
-  max-width: 720px;
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   min-width: 0;
 }
 
-.pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.form-actions {
+.area {
   display: flex;
   gap: 8px;
-}
 
-@media (max-width: bp.$narrow) {
-  .pair {
-    grid-template-columns: 1fr;
+  .num {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .unit {
+    width: 120px;
+    flex: none;
   }
 }
 
-.warn {
-  color: var(--danger);
+.notes-input {
+  height: 64px;
+  min-height: 64px;
+}
+
+.hint {
+  margin: 0;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
 }
 
 // Holds the map's height while its chunk loads, so the form does not jump.
 .map-placeholder {
-  height: 340px;
-  border: 1.5px solid var(--rule);
-  border-radius: 14px;
-  background: var(--field);
+  height: 300px;
+  background: var(--subtle);
+}
+
+.map-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 22px;
+
+  &:empty {
+    display: none;
+  }
+
+  .banner {
+    margin-top: 12px;
+  }
+}
+
+.methods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--hairline);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.method-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn2.method[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+
+.matches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--ok-ink);
+}
+
+.method-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 22px;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 .points-input {
-  min-height: 96px;
-  resize: vertical;
+  min-height: 120px;
   font-size: 13px;
-  line-height: 1.5;
+}
+
+// Save stays in reach while the long form scrolls.
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 0;
+  background: var(--canvas);
+  border-top: 1px solid var(--rule);
+
+  .sub {
+    margin: 0 auto 0 0;
+  }
 }
 
 @media (max-width: bp.$narrow) {
   .map-placeholder {
     height: 260px;
+  }
+}
+
+@media (max-width: bp.$tablet) {
+  // Clears the 72px tab bar.
+  .action-bar {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: bp.$phone) {
+  .section {
+    padding: 18px 16px;
+  }
+
+  .section-head,
+  .methods,
+  .method-panel {
+    padding-inline: 16px;
+  }
+
+  .map-status {
+    padding-inline: 16px;
+  }
+
+  .action-bar {
+    > .btn2,
+    > app-button {
+      flex: 1;
+    }
+
+    ::ng-deep app-button .btn {
+      width: 100%;
+    }
   }
 }

@@ -1,4 +1,3 @@
-import { ArchiveConfirmComponent } from '../ui/archive-confirm.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,10 +11,13 @@ import {
 import type { LandRead, LandValuationKind, LandValuationRead } from '@setout/api-client';
 import { formatAmountInput, formatMoney, parseMoney } from '../budget/money';
 import { ProjectService } from '../projects/project.service';
+import { formatDay } from '../shared/dates';
+import { ToastService } from '../toast.service';
 import { ButtonComponent } from '../ui/button.component';
 import { ChipGroupComponent, type Chip } from '../ui/chip-group.component';
 import { CurrencyPillComponent, currencySymbol } from '../ui/currency-pill.component';
 import { DeleteConfirmDirective, isDeleteConfirmed } from '../ui/delete-confirm.directive';
+import { IconComponent } from '../ui/icon.component';
 import { MoneyHintComponent } from '../ui/money-hint.component';
 import { LoadTracker } from '../ui/request-status';
 import { ToggleComponent } from '../ui/toggle.component';
@@ -26,11 +28,11 @@ import { LandService } from './land.service';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    ArchiveConfirmComponent,
     ButtonComponent,
     ChipGroupComponent,
     CurrencyPillComponent,
     DeleteConfirmDirective,
+    IconComponent,
     MoneyHintComponent,
     ToggleComponent,
   ],
@@ -40,6 +42,7 @@ import { LandService } from './land.service';
 export class LandValuationsComponent {
   readonly lands = inject(LandService);
   private readonly projects = inject(ProjectService);
+  private readonly toast = inject(ToastService);
 
   readonly land = input.required<LandRead>();
   readonly changed = output<void>();
@@ -99,10 +102,6 @@ export class LandValuationsComponent {
     });
   }
 
-  archivedLabel(): string {
-    return this.includeArchived() ? 'Hide archived' : 'Show archived';
-  }
-
   async setIncludeArchived(on: boolean): Promise<void> {
     this.includeArchived.set(on);
     this.cancelDelete();
@@ -140,6 +139,10 @@ export class LandValuationsComponent {
     const percent = ((current.amount - previous.amount) / previous.amount) * 100;
     const rounded = Math.round(percent * 10) / 10;
     return `${rounded > 0 ? '+' : ''}${rounded}%`;
+  }
+
+  dateLine(row: LandValuationRead): string {
+    return [formatDay(row.valued_on), row.notes].filter((part) => !!part).join(' · ');
   }
 
   label(row: LandValuationRead): string {
@@ -239,6 +242,9 @@ export class LandValuationsComponent {
     this.lastArchived.set(row);
     await this.load();
     this.changed.emit();
+    this.toast.show(`${this.label(row)} archived.`, 'success', {
+      action: { label: 'Undo', run: () => void this.restoreLastArchived() },
+    });
   }
 
   async restore(row: LandValuationRead): Promise<void> {

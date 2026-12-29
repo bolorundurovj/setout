@@ -1,35 +1,36 @@
-<app-topbar title="Import Spreadsheet" [subtitle]="targetName()">
-  <app-button variant="secondary" (pressed)="goToProjects()">Projects</app-button>
+<app-topbar
+  title="Import Spreadsheet"
+  eyebrow="Add a budget and expenses from an .xlsx workbook or a CSV file"
+>
+  <button type="button" class="btn2" (click)="goToProjects()">Projects</button>
 </app-topbar>
 
 <div class="page">
-  <div class="intro">
-    <h1 class="t-heading">Import an Existing Spreadsheet</h1>
-    <p class="prose">
-      Choose a workbook or CSV file to preview the import. Expense sheets do not change budgeted
-      amounts.
-    </p>
-  </div>
-
-  <div class="steps">
+  <ol class="steps" aria-label="Steps">
     @for (stage of steps; track stage.key) {
-      <div class="step" [class.reached]="reached(stage.key)">
-        <span class="step-bar"></span>
-        <span class="t-micro">{{ stage.label }}</span>
-      </div>
+      <li
+        class="step"
+        [class.reached]="reached(stage.key)"
+        [class.current]="isStep(stage.key)"
+        [attr.aria-current]="isStep(stage.key) ? 'step' : null"
+      >
+        <span class="step-number" aria-hidden="true">{{ stepNumber(stage.key) }}</span>
+        {{ stage.label }}
+      </li>
     }
-  </div>
+  </ol>
 
   @if (importer.error()) {
-    <p class="banner warn t-small">{{ importer.error() }}</p>
+    <p class="banner danger narrow" role="alert">{{ importer.error() }}</p>
   }
 
   @if (isStep('file')) {
-    <section class="card block">
-      <span class="t-micro">Destination</span>
+    <section class="card block" aria-labelledby="import-file">
+      <h2 id="import-file" class="h2">Choose a File</h2>
+
       <div class="fields">
         <div class="field">
-          <span class="t-micro">Project</span>
+          <span>Project</span>
           <app-option-picker
             label="Project"
             [options]="projectOptions()"
@@ -47,9 +48,9 @@
 
         @if (isNewProject()) {
           <label class="field">
-            <span class="t-micro">New Project Name</span>
+            New Project Name
             <input
-              class="input-field"
+              class="in"
               type="text"
               autocomplete="off"
               [value]="name()"
@@ -58,12 +59,8 @@
           </label>
 
           <label class="field">
-            <span class="t-micro">Currency</span>
-            <select
-              class="input-field"
-              [value]="currencyCode()"
-              (change)="currencyCode.set(value($event))"
-            >
+            Currency
+            <select class="in" [value]="currencyCode()" (change)="currencyCode.set(value($event))">
               @for (currency of projects.currencies(); track currency.code) {
                 <option [value]="currency.code" [selected]="currency.code === currencyCode()">
                   {{ currency.code }} · {{ currency.name }}
@@ -75,52 +72,39 @@
       </div>
 
       @if (isNewProject()) {
-        <p class="t-small note">Select the currency for the new project.</p>
+        <p class="sub note">The new project is created in this currency when you import.</p>
       } @else {
-        <p class="t-small note">
+        <p class="sub note">
           Rows already in this project, matched by date, amount and description, are recognised so a
           second import does not duplicate expenses.
         </p>
       }
-    </section>
-
-    <section class="card block">
-      <span class="t-micro">Templates</span>
-      <p class="t-small note">
-        Each template has the headings Setout recognises and instructions for completing it.
-      </p>
-      <div class="templates">
-        @for (template of templates; track template.kind) {
-          <a class="template" [href]="templateUrl(template.kind)">
-            <span class="t-body">{{ template.name }}</span>
-            <span class="t-small muted">{{ template.detail }}</span>
-          </a>
-        }
-      </div>
-    </section>
-
-    <section class="card block">
-      <span class="t-micro">File</span>
 
       @if (file(); as selectedFile) {
-        <div class="selected-file">
-          <span class="selected-file-text">
-            <span class="t-body">{{ selectedFile.name }}</span>
-            <span class="t-small muted">{{ fileNote() }}</span>
+        <div class="file-row">
+          <span class="file-badge" aria-hidden="true">{{ fileKind() }}</span>
+          <span class="file-text">
+            <span class="file-name">{{ selectedFile.name }}</span>
+            <span class="sub">{{ fileNote() }}</span>
           </span>
-          <button type="button" class="link-action" (click)="clearFile()">Choose Another</button>
+          <button type="button" class="link" (click)="clearFile()">Choose Another File</button>
         </div>
       } @else {
         <button
           type="button"
-          class="file-picker"
-          (dragover)="$event.preventDefault()"
+          class="dropzone"
+          [class.over]="dragging()"
+          (dragover)="onDragOver($event)"
+          (dragleave)="dragging.set(false)"
           (drop)="onDrop($event)"
           (click)="openFilePicker()"
         >
-          <span class="t-body">Choose a .xlsx or .csv file</span>
-          <span class="t-small muted">
-            The file is read by your Setout server and not sent anywhere else.
+          <app-icon name="upload" [size]="20" />
+          <span class="drop-text">
+            <span>Choose a .xlsx or .csv file, or drop it here</span>
+            <span class="sub"
+              >The file is read by your Setout server and not sent anywhere else.</span
+            >
           </span>
         </button>
       }
@@ -128,7 +112,9 @@
       <input
         #fileInput
         type="file"
-        class="offscreen"
+        class="visually-hidden"
+        tabindex="-1"
+        aria-hidden="true"
         accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
         (change)="onFileSelected($event)"
       />
@@ -137,181 +123,234 @@
         <app-button [disabled]="!canPreview()" [loading]="importer.busy()" (pressed)="preview()">
           Preview Import
         </app-button>
-        <span class="t-small muted">No data is saved until you select Import.</span>
+        <span class="sub">No data is saved until you select Import.</span>
       </div>
+    </section>
+
+    <section class="card block" aria-labelledby="import-templates">
+      <div class="block-head">
+        <h2 id="import-templates" class="h2">Sample Workbooks</h2>
+        <a class="link" [href]="templateUrl('example')">Download Sample Workbook</a>
+      </div>
+      <p class="sub note">
+        Each template has the headings Setout recognises and instructions for completing it.
+      </p>
+      <ul class="templates">
+        @for (template of templates; track template.kind) {
+          <li>
+            <a class="template" [href]="templateUrl(template.kind)">
+              <app-icon name="download" />
+              <span class="template-text">
+                <span class="template-name">{{ template.name }}</span>
+                <span class="sub">{{ template.detail }}</span>
+              </span>
+            </a>
+          </li>
+        }
+      </ul>
     </section>
   }
 
   @if (isStep('review') && report(); as report) {
-    <section class="card block">
-      <span class="t-micro">Spreadsheet Contents</span>
-      <div class="counts">
-        <div class="count">
-          <span class="t-micro">Budget to add</span>
-          <span class="count-value t-mono">{{ money(report.budgeted_amount) }}</span>
-          <span class="t-small muted">
-            {{ report.budgeted_lines | count: 'budget item' }} across
-            {{ report.categories.length | count: 'category' : 'categories' }}
-          </span>
+    <section class="card block" aria-labelledby="import-review">
+      <h2 id="import-review" class="visually-hidden">Review</h2>
+      <div class="file-row plain">
+        <span class="file-badge" aria-hidden="true">{{ fileKind() }}</span>
+        <span class="file-text">
+          <span class="file-name">{{ file()?.name }}</span>
+          <span class="sub">{{ destinationLine() }}</span>
+        </span>
+        <button type="button" class="link" (click)="backToFile()">Choose Another File</button>
+      </div>
+
+      <div class="tiles">
+        <div class="tile">
+          <span class="tile-figure num">{{ report.categories.length }}</span>
+          <span class="sub">Categories</span>
         </div>
-        <div class="count">
-          <span class="t-micro">Expenses</span>
-          <span class="count-value t-mono">{{ money(report.spent_amount) }}</span>
-          <span class="t-small muted">{{ report.expense_rows | count: 'row' }}</span>
+        <div class="tile">
+          <span class="tile-figure num">{{ report.budgeted_lines }}</span>
+          <span class="sub">Budget items</span>
+          @if (report.budgeted_amount) {
+            <span class="tile-note num">{{ money(report.budgeted_amount) }}</span>
+          }
         </div>
-        <div class="count">
-          <span class="t-micro">Vendors</span>
-          <span class="count-value t-mono">{{ report.vendors_new }}</span>
-          <span class="t-small muted">{{ report.vendors_known }} already exist</span>
+        <div class="tile">
+          <span class="tile-figure num">{{ report.expense_rows }}</span>
+          <span class="sub">Expenses</span>
+          @if (report.spent_amount) {
+            <span class="tile-note num">{{ money(report.spent_amount) }}</span>
+          }
+        </div>
+        <div class="tile">
+          <span class="tile-figure num">{{ report.vendors_new + report.vendors_known }}</span>
+          <span class="sub">Vendors</span>
+          @if (report.vendors_known) {
+            <span class="tile-note">{{ report.vendors_known }} already exist</span>
+          }
         </div>
       </div>
 
-      <div class="sheets">
-        @for (sheet of report.read; track sheet.name) {
-          <span class="sheet">
-            <span class="t-body">{{ sheet.name }}</span>
-            <span class="t-small muted">{{ sheetNote(sheet.holds, sheet.rows) }}</span>
+      @if (report.decisions.length > 0) {
+        <div class="banner decisions" [class.warn]="!blocking()" [class.danger]="blocking()">
+          <strong>{{ decisionsTitle() }}</strong>
+          @for (decision of report.decisions; track decision.kind) {
+            <div class="decision">
+              <span>
+                {{ decision.count }} · {{ decision.detail }}
+                @if (decision.amount) {
+                  <span class="num">({{ money(decision.amount) }})</span>
+                }
+              </span>
+              @if (hasAnswer(decision)) {
+                <app-chip-group
+                  [chips]="choicesFor(decision)"
+                  [value]="answerFor(decision)"
+                  [label]="'Action for ' + decision.detail"
+                  (valueChange)="answer(decision, $event)"
+                />
+                <span>{{ consequenceFor(decision) }}</span>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @if (report.categories.length > 0) {
+        <h3 class="table-title">Categories in the Spreadsheet</h3>
+        <table class="t boxed stacked">
+          <thead>
+            <tr>
+              <th scope="col">Category</th>
+              <th scope="col">Match</th>
+              <th scope="col" class="r">Budget Items</th>
+              <th scope="col" class="r">Budgeted</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (category of report.categories; track category.code) {
+              <tr>
+                <td class="main">
+                  @if (category.code) {
+                    <span class="code num">{{ category.code }}</span>
+                  }
+                  {{ category.name }}
+                </td>
+                <td class="muted">{{ categoryMatch(category.matched_to) }}</td>
+                <td class="r num muted">
+                  {{ category.lines }}<span class="phone-only"> budget items</span>
+                </td>
+                <td class="r num figure">{{ money(category.budgeted_amount) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (report.sample.length > 0) {
+        <h3 class="table-title">Preview of First Rows</h3>
+        <table class="t boxed stacked">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Description</th>
+              <th scope="col">Category</th>
+              <th scope="col" class="r">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of report.sample; track $index) {
+              <tr>
+                <td class="muted">{{ sampleDay(row) }}</td>
+                <td class="main">{{ row.description }}</td>
+                <td class="muted">{{ row.category }}</td>
+                <td class="r num figure">{{ money(row.amount) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      <details class="sheets-details">
+        <summary class="link">{{ sheetsSummary() }}</summary>
+        <ul class="sheets" aria-label="Sheets">
+          @for (sheet of report.read; track sheet.name) {
+            <li class="sheet">
+              <app-icon name="check" />
+              <span class="sheet-name">{{ sheet.name }}</span>
+              <span class="sub">{{ sheetNote(sheet.holds, sheet.rows) }}</span>
+            </li>
+          }
+          @for (sheet of report.skipped; track sheet.name) {
+            <li class="sheet skipped">
+              <app-icon name="x" />
+              <span class="sheet-name">{{ sheet.name }}</span>
+              <span class="sub">{{ sheet.why }}</span>
+            </li>
+          }
+        </ul>
+      </details>
+
+      @if (report.left_behind.length > 0) {
+        <p class="sub note">
+          <strong>Columns not imported:</strong> {{ report.left_behind.join(', ') }}.
+        </p>
+      }
+
+      <div class="footer">
+        @if (blocking()) {
+          <span class="sub footer-note">
+            The rows marked above have no category heading, so they cannot be assigned. Correct the
+            spreadsheet and upload it again.
           </span>
         }
-        @for (sheet of report.skipped; track sheet.name) {
-          <span class="sheet skipped">
-            <span class="t-body">{{ sheet.name }}</span>
-            <span class="t-small muted">{{ sheet.why }}</span>
-          </span>
-        }
+        <button type="button" class="btn2" (click)="backToFile()">Back</button>
+        <app-button [disabled]="blocking()" [loading]="importer.busy()" (pressed)="runImport()">
+          {{ importLabel() }}
+        </app-button>
       </div>
     </section>
-
-    @if (report.categories.length > 0) {
-      <section class="card block">
-        <span class="t-micro">Categories in the Spreadsheet</span>
-        <div class="categories">
-          @for (category of report.categories; track category.code) {
-            <div class="category">
-              <span class="category-name">
-                <span class="t-mono code">{{ category.code }}</span>
-                {{ category.name }}
-              </span>
-              <span class="t-small muted">{{ categoryMatch(category.matched_to) }}</span>
-              <span class="t-mono figure">{{ money(category.budgeted_amount) }}</span>
-              <span class="t-small muted">{{ category.lines }} budget items</span>
-            </div>
-          }
-        </div>
-      </section>
-    }
-
-    @if (report.decisions.length > 0) {
-      <section class="card block">
-        <span class="t-micro">Import Checks</span>
-        @for (decision of report.decisions; track decision.kind) {
-          <div class="decision" [class.blocking]="decision.blocking">
-            <span class="decision-text">
-              <span class="t-body">{{ decision.count }} · {{ decision.detail }}</span>
-              @if (decision.amount) {
-                <span class="t-small muted">{{ money(decision.amount) }}</span>
-              }
-            </span>
-
-            @if (hasAnswer(decision)) {
-              <app-chip-group
-                [chips]="choicesFor(decision)"
-                [value]="answerFor(decision)"
-                [label]="'Action for ' + decision.detail"
-                (valueChange)="answer(decision, $event)"
-              />
-              <span class="t-small muted">{{ consequenceFor(decision) }}</span>
-            } @else if (!decision.blocking) {
-              <span class="t-small muted">No action required.</span>
-            }
-          </div>
-        }
-      </section>
-    }
-
-    @if (report.sample.length > 0) {
-      <section class="card block">
-        <span class="t-micro">Preview of First Rows</span>
-        <div class="rows">
-          <div class="row head">
-            <span class="t-micro">Date</span>
-            <span class="t-micro">Description</span>
-            <span class="t-micro">Category</span>
-            <span class="t-micro right">Amount</span>
-          </div>
-          @for (row of report.sample; track $index) {
-            <div class="row">
-              <span class="t-small">{{ sampleDay(row) }}</span>
-              <span class="t-small">{{ row.description }}</span>
-              <span class="t-small muted">{{ row.category }}</span>
-              <span class="t-mono figure right">{{ money(row.amount) }}</span>
-            </div>
-          }
-        </div>
-      </section>
-    }
-
-    @if (report.left_behind.length > 0) {
-      <section class="card block">
-        <span class="t-micro">Columns Not Imported</span>
-        <p class="t-small note">{{ report.left_behind.join(', ') }}.</p>
-      </section>
-    }
-
-    <div class="actions">
-      <app-button variant="secondary" (pressed)="backToFile()">Choose Another File</app-button>
-      <app-button [disabled]="blocking()" [loading]="importer.busy()" (pressed)="runImport()">
-        Import
-      </app-button>
-      @if (blocking()) {
-        <span class="t-small muted">
-          The rows marked above have no category heading, so they cannot be assigned. Correct the
-          spreadsheet and upload it again.
-        </span>
-      } @else {
-        <span class="t-small muted"
-          >All rows are imported together. If any row fails, nothing is imported.</span
-        >
-      }
-    </div>
   }
 
   @if (isStep('done') && result(); as result) {
-    <section class="card block">
-      <span class="t-micro">Imported</span>
-      <h2 class="t-heading">{{ result.project_name }}</h2>
-      <div class="counts">
-        <div class="count">
-          <span class="t-micro">Budgeted</span>
-          <span class="count-value t-mono">{{ money(result.budgeted_amount) }}</span>
-          <span class="t-small muted">
+    <section class="card block" aria-labelledby="import-done">
+      <div class="done-head">
+        <span class="done-mark" aria-hidden="true"><app-icon name="check" [size]="20" /></span>
+        <span class="file-text">
+          <span class="lbl">Imported</span>
+          <h2 id="import-done" class="h2">{{ result.project_name }}</h2>
+        </span>
+      </div>
+
+      <div class="tiles">
+        <div class="tile">
+          <span class="tile-figure num">{{ money(result.budgeted_amount) }}</span>
+          <span class="sub">
             {{ result.budget_item_count | count: 'budget item' }} across
             {{ result.category_count | count: 'category' : 'categories' }}
           </span>
         </div>
-        <div class="count">
-          <span class="t-micro">Expenses</span>
-          <span class="count-value t-mono">{{ money(result.spent_amount) }}</span>
-          <span class="t-small muted">{{ result.expense_count | count: 'expense' }}</span>
+        <div class="tile">
+          <span class="tile-figure num">{{ money(result.spent_amount) }}</span>
+          <span class="sub">{{ result.expense_count | count: 'expense' }}</span>
         </div>
-        <div class="count">
-          <span class="t-micro">Vendors and People</span>
-          <span class="count-value t-mono">{{ result.vendor_count }}</span>
-          <span class="t-small muted"
-            >{{ result.vendor_count === 1 ? 'vendor' : 'vendors' }} and
-            {{ result.person_count | count: 'person' : 'people' }}</span
-          >
+        <div class="tile">
+          <span class="tile-figure num">{{ result.vendor_count }}</span>
+          <span class="sub">
+            {{ result.vendor_count === 1 ? 'vendor' : 'vendors' }} and
+            {{ result.person_count | count: 'person' : 'people' }}
+          </span>
         </div>
       </div>
 
       @if (result.skipped_file_duplicates) {
-        <p>
+        <p class="sub note">
           {{ result.skipped_file_duplicates | count: 'repeated row' }} in the file
           {{ result.skipped_file_duplicates === 1 ? 'was' : 'were' }} skipped.
         </p>
       }
       @if (result.skipped_duplicates > (result.skipped_file_duplicates ?? 0)) {
-        <p class="t-small note">
+        <p class="sub note">
           {{ result.skipped_duplicates - (result.skipped_file_duplicates ?? 0) | count: 'row' }}
           {{
             result.skipped_duplicates - (result.skipped_file_duplicates ?? 0) === 1 ? 'was' : 'were'
@@ -320,9 +359,9 @@
         </p>
       }
 
-      <div class="actions">
+      <div class="footer">
+        <button type="button" class="btn2" (click)="goToProjects()">Projects</button>
         <app-button (pressed)="openProject()">Open Project</app-button>
-        <app-button variant="secondary" (pressed)="goToProjects()">Projects</app-button>
       </div>
     </section>
   }

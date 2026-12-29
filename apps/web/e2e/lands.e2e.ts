@@ -6,8 +6,11 @@ test('creating a land record with a map pin and survey traverse saves the bounda
   const name = uniqueName('Ewuru Plot');
 
   await page.goto('/lands/new');
-  await page.getByLabel('Name (required)').fill(name);
+  await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Address').fill('14 Jacaranda Close');
+
+  // The map loads once its card scrolls into view.
+  await page.getByRole('heading', { name: 'Location and Boundary' }).scrollIntoViewIfNeeded();
 
   // Place a location pin on the map using the toolbar action.
   const placePin = page.getByRole('button', { name: 'Place Pin at Map Centre' });
@@ -38,7 +41,7 @@ test('creating a land record with a map pin and survey traverse saves the bounda
   await expect(page.getByText(/Closes/i)).toBeVisible();
   await expect(page.getByText(/sqm calculated from the traverse/i)).toBeVisible();
 
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save Land Record' }).click();
   await expect(page).toHaveURL(/\/lands\/[^/]+$/);
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Boundary', exact: true })).toBeVisible();

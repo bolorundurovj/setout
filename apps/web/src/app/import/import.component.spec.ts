@@ -144,6 +144,32 @@ describe('ImportComponent', () => {
     expect(component.targetName()).toBe('Jacaranda Close');
   });
 
+  it('numbers the steps and marks the current one', () => {
+    const fixture = render();
+    const steps = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.steps li'),
+    ) as HTMLElement[];
+    expect(steps.map((step) => step.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      '1 Choose File',
+      '2 Review',
+      '3 Done',
+    ]);
+    expect(steps[0].getAttribute('aria-current')).toBe('step');
+    expect(steps[1].getAttribute('aria-current')).toBeNull();
+  });
+
+  it('labels the file type and the destination', () => {
+    const component = componentOf();
+    component.file.set(new File(['a'], 'expenses.CSV', { type: 'text/csv' }));
+    component.name.set('Jacaranda Close');
+    component.currencyCode.set('NGN');
+    expect(component.fileKind()).toBe('CSV');
+    expect(component.destinationLine()).toBe('Into a new project: Jacaranda Close · NGN');
+
+    component.file.set(sheet);
+    expect(component.fileKind()).toBe('XLSX');
+  });
+
   it('requires a project name for a new project', () => {
     const component = componentOf();
     component.file.set(sheet);
@@ -233,6 +259,30 @@ describe('ImportComponent', () => {
     await component.preview();
 
     expect(component.blocking()).toBe(true);
+    expect(component.decisionsTitle()).toBe('1 point blocks the import');
+  });
+
+  it('sums the review figures into the import button and summarises the sheets', async () => {
+    const component = componentOf(
+      'p1',
+      report({
+        categories: [
+          { code: '1000', name: 'Foundation', lines: 2, budgeted_amount: 0, matched_to: null },
+        ],
+        budgeted_lines: 2,
+        expense_rows: 16,
+        vendors_new: 4,
+        vendors_known: 2,
+        skipped: [{ name: 'Instructions', why: 'No recognised header row' }],
+        decisions: [decision('outstanding_not_importable'), decision('new_categories')],
+      }),
+    );
+    component.file.set(sheet);
+    await component.preview();
+
+    expect(component.importLabel()).toBe('Import 25 Records');
+    expect(component.sheetsSummary()).toBe('1 sheet read, 1 skipped');
+    expect(component.decisionsTitle()).toBe('2 points need a look, nothing blocks the import');
   });
 
   it('sends every import option and moves to done', async () => {

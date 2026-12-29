@@ -7,17 +7,39 @@
 }
 
 .canvas {
+  position: relative;
+  // Keeps Leaflet's high z-index panes inside the map.
+  isolation: isolate;
   height: 340px;
   width: 100%;
-  border: 1.5px solid var(--rule);
-  border-radius: 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
   overflow: hidden;
-  background: var(--field);
+  background: var(--subtle);
+}
+
+:host(.short) .canvas {
+  height: 300px;
+}
+
+// Inside a card the card supplies the frame.
+:host(.flush) {
+  gap: 0;
+
+  .canvas {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .tools,
+  p {
+    padding: 12px 22px 0;
+  }
 }
 
 .canvas:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 // Marks the centre that Enter places at while the map has keyboard focus.
@@ -35,6 +57,10 @@
   pointer-events: none;
 }
 
+p {
+  margin: 0;
+}
+
 .tools {
   display: flex;
   flex-wrap: wrap;
@@ -42,7 +68,17 @@
 }
 
 @media (max-width: bp.$narrow) {
-  .canvas {
+  .canvas,
+  :host(.short) .canvas {
     height: 260px;
+  }
+}
+
+@media (max-width: bp.$phone) {
+  :host(.flush) {
+    .tools,
+    p {
+      padding-inline: 16px;
+    }
   }
 }

@@ -1,342 +1,378 @@
-<div class="page">
-  <a class="link t-mono back" routerLink="/lands">&#8592; Land</a>
+@if (land(); as l) {
+  <app-topbar [title]="l.name" [subtitle]="addressLine(l)">
+    <nav crumbs class="crumbs" aria-label="Breadcrumb">
+      <a routerLink="/lands">Land</a>
+      <span class="sep" aria-hidden="true">/</span>
+      <span aria-current="page">{{ l.name }}</span>
+    </nav>
+    @if (!l.archived_at) {
+      <button type="button" class="btn2 quiet" (click)="archive()">Archive</button>
+      <button type="button" class="btn2" (click)="edit()">Edit Land Record</button>
+    } @else if (pendingDelete()) {
+      <div class="confirm-delete">
+        <label class="t-small danger-text" for="land-delete-confirm">Type DELETE to confirm</label>
+        <input
+          id="land-delete-confirm"
+          appDeleteConfirm
+          class="in delete-input"
+          [value]="deleteConfirmationText()"
+          (input)="deleteConfirmationText.set(value($event))"
+        />
+        <app-button
+          variant="danger"
+          [disabled]="!canConfirmDelete()"
+          (pressed)="deletePermanently()"
+        >
+          Delete
+        </app-button>
+        <app-button variant="secondary" (pressed)="cancelDelete()">Cancel</app-button>
+      </div>
+    } @else {
+      <app-button (pressed)="restore()">Restore</app-button>
+      <app-button variant="danger" (pressed)="requestDelete()">Delete</app-button>
+    }
+  </app-topbar>
+} @else {
+  <app-topbar title="Land Record">
+    <nav crumbs class="crumbs" aria-label="Breadcrumb">
+      <a routerLink="/lands">Land</a>
+    </nav>
+  </app-topbar>
+}
 
+<div class="page">
   @if (loading()) {
-    <div class="card"><p class="t-body">Loading land record…</p></div>
+    <p class="t-small muted" role="status">Loading land record…</p>
   } @else if (land(); as l) {
     @if (l.archived_at) {
-      <p class="banner warn t-small">
+      <p class="banner warn">
         This land record is archived. Its documents are archived with it and are restored with it.
         Projects that reference it are not affected.
       </p>
     }
 
-    <div class="head">
-      <div class="identity">
-        <h1 class="t-display">{{ l.name }}</h1>
-        <p class="t-small">{{ l.address ?? notSet }}</p>
-        @if (mapAddress(l)) {
-          <p class="t-micro muted">Map address: {{ mapAddress(l) }}</p>
-        }
-      </div>
-      <div class="head-actions">
+    @if (pinIsOutside(l)) {
+      <div class="banner warn pin-warning">
+        <span>The location pin is outside the boundary.</span>
         @if (!l.archived_at) {
-          <app-button variant="secondary" (pressed)="edit()">Edit Land Record</app-button>
-          <app-archive-confirm text="Archive" (confirmed)="archive()" />
-        } @else if (pendingDelete()) {
-          <div class="confirm-delete">
-            <span class="t-small danger-text">Type DELETE to confirm:</span>
-            <input
-              appDeleteConfirm
-              class="input-field delete-input"
-              [value]="deleteConfirmationText()"
-              (input)="deleteConfirmationText.set(value($event))"
-            />
-            <app-button
-              variant="danger"
-              [disabled]="!canConfirmDelete()"
-              (pressed)="deletePermanently()"
-            >
-              Delete
-            </app-button>
-            <app-button variant="secondary" (pressed)="cancelDelete()">Cancel</app-button>
-          </div>
-        } @else {
-          <app-button (pressed)="restore()">Restore</app-button>
-          <app-button variant="danger" (pressed)="requestDelete()">Delete</app-button>
+          <app-button variant="secondary" size="small" (pressed)="edit()">
+            Edit Land Record
+          </app-button>
         }
       </div>
-    </div>
-
-    <div class="facts">
-      <div class="fact">
-        <span class="t-micro">Town or City</span>
-        <span class="t-body">{{ l.city ?? notSet }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">State</span>
-        <span class="t-body">{{ l.state ?? notSet }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Country</span>
-        <span class="t-body">{{ l.country_name ?? notSet }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Stated Area</span>
-        <span class="t-body t-mono">{{ statedArea(l) }}</span>
-      </div>
-      @if (l.boundary) {
-        <div class="fact">
-          <span class="t-micro">Measured Area</span>
-          <span class="t-body t-mono">{{ measuredArea(l) }}</span>
-        </div>
-      }
-      <div class="fact">
-        <span class="t-micro">Purchase Date</span>
-        <span class="t-body t-mono">{{ l.purchased_on ?? notSet }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Valuation</span>
-        <span class="t-body t-mono">{{ valuation(l) }}</span>
-      </div>
-      <div class="fact">
-        <span class="t-micro">Documents</span>
-        <span class="t-body t-mono">{{ l.document_count }}</span>
-      </div>
-    </div>
-
-    @if (l.notes) {
-      <p class="t-small muted">{{ l.notes }}</p>
     }
 
-    @if (hasMap(l)) {
-      <section class="block">
-        <h2 class="t-heading">Location</h2>
-        @if (pinIsOutside(l)) {
-          <div class="banner warn pin-warning">
-            <span class="t-small">The location pin is outside the boundary.</span>
-            @if (!l.archived_at) {
-              <app-button variant="secondary" (pressed)="edit()">Edit Land Record</app-button>
-            }
-          </div>
-        }
-        @if (mapTabs(l).length) {
-          <app-tabs
-            label="Location Pin or Boundary"
-            [tabs]="mapTabs(l)"
-            [value]="mapTab()"
-            (valueChange)="mapTab.set($any($event))"
-          />
-        }
-        @defer (on viewport) {
-          <div
-            role="tabpanel"
-            [id]="shownMap(l) + '-panel'"
-            [attr.aria-labelledby]="mapTabs(l).length ? shownMap(l) + '-tab' : null"
-          >
-            @if (shownMap(l) === 'pin') {
-              <app-land-map mode="pin" [boundary]="l.boundary" [point]="pinPoint(l)" />
-            } @else {
-              <app-land-map mode="boundary" [point]="pinPoint(l)" [boundary]="l.boundary" />
-            }
-          </div>
-        } @placeholder {
-          <div class="map-placeholder"></div>
-        }
-        @if (areaDifferencePercent(l); as difference) {
-          @if (difference >= 5) {
-            <p class="t-small muted">
-              The measured area differs from the stated area by {{ difference }}%.
-              @if (!l.archived_at) {
-                <button type="button" class="link t-mono" (click)="useMeasuredArea(l)">
-                  Use Measured Area
-                </button>
+    <section class="card overview" aria-label="Location and area">
+      @if (hasMap(l)) {
+        <div class="map">
+          @defer (on viewport) {
+            <div
+              role="tabpanel"
+              [id]="shownMap(l) + '-panel'"
+              [attr.aria-labelledby]="mapTabs(l).length ? shownMap(l) + '-tab' : null"
+            >
+              @if (shownMap(l) === 'pin') {
+                <app-land-map
+                  class="flush"
+                  mode="pin"
+                  [boundary]="l.boundary"
+                  [point]="pinPoint(l)"
+                />
+              } @else {
+                <app-land-map
+                  class="flush"
+                  mode="boundary"
+                  [point]="pinPoint(l)"
+                  [boundary]="l.boundary"
+                />
               }
+            </div>
+          } @placeholder {
+            <div class="map-placeholder"></div>
+          }
+          @if (mapTabs(l).length) {
+            <app-land-map-switch
+              class="map-switch"
+              [floating]="true"
+              [tabs]="mapTabs(l)"
+              [value]="mapTab()"
+              (valueChange)="mapTab.set($any($event))"
+            />
+          }
+        </div>
+      }
+      <dl class="facts">
+        <div class="fact">
+          <dt class="lbl">Stated Area</dt>
+          <dd class="num">{{ statedArea(l) }}</dd>
+        </div>
+        @if (l.boundary) {
+          <div class="fact">
+            <dt class="lbl">Measured Area</dt>
+            <dd class="num">{{ measuredArea(l) }}</dd>
+          </div>
+        }
+        <div class="fact">
+          <dt class="lbl">Purchase Date</dt>
+          <dd class="num">{{ purchaseDate(l) }}</dd>
+        </div>
+        <div class="fact">
+          <dt class="lbl">Latest Valuation</dt>
+          <dd class="num">{{ valuation(l) }}</dd>
+        </div>
+        <div class="fact">
+          <dt class="lbl">Change Since Purchase</dt>
+          <dd class="num">{{ changeSincePurchase(l) }}</dd>
+        </div>
+      </dl>
+      @if (areaDifferencePercent(l); as difference) {
+        @if (difference >= 5) {
+          <p class="t-small overview-note">
+            The measured area differs from the stated area by {{ difference }}%.
+            @if (!l.archived_at) {
+              <button type="button" class="link" (click)="useMeasuredArea(l)">
+                Use Measured Area
+              </button>
+            }
+          </p>
+        }
+      }
+      @if (mapAddress(l)) {
+        <p class="t-small overview-note">Map address: {{ mapAddress(l) }}</p>
+      }
+      @if (l.notes) {
+        <p class="t-small overview-note notes">{{ l.notes }}</p>
+      }
+    </section>
+
+    <div class="split">
+      <div class="main-col stack">
+        <section class="card flush-card" aria-labelledby="land-documents">
+          <div class="section-head">
+            <div class="section-title">
+              <h2 id="land-documents" class="h2">Documents</h2>
+              @if (l.archived_at || !missingChips().length) {
+                <p class="sub">{{ missingDocumentsLabel() }}</p>
+              }
+            </div>
+            <app-toggle
+              [checked]="showArchivedDocuments()"
+              (toggled)="setShowArchivedDocuments($event)"
+            >
+              Show Archived
+            </app-toggle>
+          </div>
+
+          @if (!l.archived_at && !pendingUpload() && missingChips().length) {
+            <div class="prompts">
+              <span class="sub">Tap a missing document to upload it</span>
+              <div class="prompt-chips">
+                @for (chip of missingChips(); track chip.value) {
+                  <button type="button" class="chip prompt" (click)="uploadKind(chip.value)">
+                    <app-icon name="plus" [size]="14" />
+                    {{ chip.label }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
+          @if (lastArchived(); as archived) {
+            <p class="row-note t-small">
+              {{ archived.filename }} was archived.
+              <button type="button" class="link" (click)="restoreLastArchived()">Restore</button>
             </p>
           }
-        }
-      </section>
-    }
 
-    <section class="block">
-      <div class="head">
-        <div>
-          <h2 class="t-heading">Documents</h2>
-          <p class="t-small" [class.muted]="missing().length === 0">
-            {{ missingDocumentsLabel() }}
-          </p>
-        </div>
-        <app-toggle
-          [checked]="showArchivedDocuments()"
-          (toggled)="setShowArchivedDocuments($event)"
-        >
-          {{ archivedDocumentsLabel() }}
-        </app-toggle>
-      </div>
-
-      @if (!l.archived_at) {
-        <div class="card upload">
-          <div class="field">
-            <span class="t-micro">Document Type</span>
-            <app-chip-group
-              label="Document Type"
-              [chips]="kindChips"
-              [value]="kind()"
-              (valueChange)="kind.set($any($event))"
-            />
-          </div>
-          <label class="field">
-            <span class="t-micro">Notes</span>
-            <input
-              class="input-field"
-              type="text"
-              autocomplete="off"
-              placeholder="Describe this document"
-              [value]="notes()"
-              (input)="notes.set(value($event))"
-            />
-          </label>
-          @if (pendingUpload(); as file) {
-            <span>{{ file.name }}</span>
-            <app-button [loading]="lands.saving()" (pressed)="uploadDocument()">Upload</app-button>
-            <app-button variant="secondary" (pressed)="pendingUpload.set(null)">Cancel</app-button>
+          @if (documentsStatus() === 'error') {
+            <p class="row-note"><span class="banner warn">Could not load the documents.</span></p>
+          } @else if (documents().length === 0) {
+            <div class="row-note">
+              <p class="t-body">No documents yet.</p>
+              <p class="t-small">
+                The Certificate of Occupancy is the most important document to store.
+              </p>
+            </div>
           } @else {
-            <app-button (pressed)="chooseFile()">Choose File</app-button>
-          }
-          <span class="t-small muted"> Image or PDF. Stored on this server. </span>
-        </div>
-      }
-
-      @if (lastArchived(); as archived) {
-        <p class="t-small muted">
-          {{ archived.filename }} was archived.
-          <button type="button" class="link t-mono" (click)="restoreLastArchived()">Restore</button>
-        </p>
-      }
-
-      @if (documentsStatus() === 'error') {
-        <p class="banner warn t-small">Could not load the documents.</p>
-      } @else if (documents().length === 0) {
-        <div class="card">
-          <p class="t-body">No documents yet.</p>
-          <p class="t-small">
-            The Certificate of Occupancy is the most important document to store.
-          </p>
-        </div>
-      } @else {
-        <div class="documents">
-          @for (document of documents(); track document.id) {
-            <div class="document">
-              @if (editing() === document.id) {
-                <span class="document-edit">
-                  <app-chip-group
-                    label="Document Type"
-                    [chips]="kindChips"
-                    [value]="editKind()"
-                    (valueChange)="editKind.set($any($event))"
-                  />
-                  <input
-                    class="input-field"
-                    type="text"
-                    autocomplete="off"
-                    placeholder="Describe this document"
-                    aria-label="Document notes"
-                    [value]="editNotes()"
-                    (input)="editNotes.set(value($event))"
-                  />
+            @for (document of documents(); track document.id) {
+              <div class="document" [class.archived]="document.archived_at">
+                <span class="badge" [class.pdf]="badge(document) === 'PDF'" aria-hidden="true">
+                  {{ badge(document) }}
                 </span>
-                <span class="document-actions">
-                  <button type="button" class="link t-mono" (click)="saveEdit(document)">
-                    Save
-                  </button>
-                  <button type="button" class="link t-mono" (click)="cancelEdit()">Cancel</button>
-                </span>
-              } @else {
-                <span class="document-info">
-                  <span class="t-body">
-                    {{ kindLabel(document) }}
-                    @if (document.archived_at) {
-                      <span class="t-small muted">&middot; archived</span>
-                    }
+                @if (editing() === document.id) {
+                  <span class="document-edit">
+                    <span class="t-body">{{ document.filename }}</span>
+                    <app-chip-group
+                      label="Document Type"
+                      [chips]="kindChips"
+                      [value]="editKind()"
+                      (valueChange)="editKind.set($any($event))"
+                    />
+                    <input
+                      class="in"
+                      type="text"
+                      autocomplete="off"
+                      placeholder="Describe this document"
+                      aria-label="Document notes"
+                      [value]="editNotes()"
+                      (input)="editNotes.set(value($event))"
+                    />
                   </span>
-                  @if (document.notes) {
-                    <span class="t-small">{{ document.notes }}</span>
-                  }
-                  <span class="t-small muted">{{ document.filename }}</span>
-                  <span class="t-micro">{{ fileDetails(document) }}</span>
-                </span>
-                <span class="document-actions">
-                  <a class="link t-mono" [href]="href(document)" target="_blank" rel="noopener">
-                    Open
-                  </a>
-                  @if (document.archived_at) {
-                    @if (pendingDeleteDocument() === document.id) {
-                      <span class="confirm-delete">
-                        <input
-                          appDeleteConfirm
-                          class="input-field delete-input"
-                          [value]="deleteDocumentText()"
-                          (input)="deleteDocumentText.set(value($event))"
-                        />
+                  <span class="document-actions">
+                    <button type="button" class="link" (click)="saveEdit(document)">Save</button>
+                    <button type="button" class="link quiet" (click)="cancelEdit()">Cancel</button>
+                  </span>
+                } @else {
+                  <span class="document-info">
+                    <span class="document-name">
+                      {{ document.filename }}
+                      @if (document.archived_at) {
+                        <span class="tag">Archived</span>
+                      }
+                    </span>
+                    <span class="sub">{{ documentDetails(document) }}</span>
+                  </span>
+                  <span class="document-actions">
+                    <a class="link" [href]="href(document)" target="_blank" rel="noopener">Open</a>
+                    @if (document.archived_at) {
+                      @if (pendingDeleteDocument() === document.id) {
+                        <span class="confirm-delete">
+                          <input
+                            appDeleteConfirm
+                            class="in delete-input"
+                            [value]="deleteDocumentText()"
+                            (input)="deleteDocumentText.set(value($event))"
+                          />
+                          <button
+                            type="button"
+                            class="link danger"
+                            [disabled]="!canConfirmDeleteDocument()"
+                            (click)="deleteDocumentPermanently(document)"
+                          >
+                            Delete
+                          </button>
+                          <button type="button" class="link quiet" (click)="cancelDeleteDocument()">
+                            Cancel
+                          </button>
+                        </span>
+                      } @else {
+                        <button type="button" class="link" (click)="restoreDocument(document)">
+                          Restore
+                        </button>
                         <button
                           type="button"
-                          class="link t-mono"
-                          [disabled]="!canConfirmDeleteDocument()"
-                          (click)="deleteDocumentPermanently(document)"
+                          class="link danger"
+                          (click)="requestDeleteDocument(document.id)"
                         >
                           Delete
                         </button>
-                        <button type="button" class="link t-mono" (click)="cancelDeleteDocument()">
-                          Cancel
-                        </button>
-                      </span>
-                    } @else {
-                      <button type="button" class="link t-mono" (click)="restoreDocument(document)">
-                        Restore
-                      </button>
-                      <button
-                        type="button"
-                        class="link t-mono"
-                        (click)="requestDeleteDocument(document.id)"
-                      >
-                        Delete
+                      }
+                    } @else if (!l.archived_at) {
+                      <button type="button" class="link" (click)="startEdit(document)">Edit</button>
+                      <button type="button" class="link quiet" (click)="archiveDocument(document)">
+                        Archive
                       </button>
                     }
-                  } @else if (!l.archived_at) {
-                    <button type="button" class="link t-mono" (click)="startEdit(document)">
-                      Edit
-                    </button>
-                    <app-archive-confirm text="Archive" (confirmed)="archiveDocument(document)" />
-                  }
-                </span>
+                  </span>
+                }
+              </div>
+            }
+          }
+          @if (!l.archived_at) {
+            <div class="upload">
+              @if (pendingUpload(); as file) {
+                <div class="upload-form">
+                  <p class="t-body file-name">{{ file.name }}</p>
+                  <div class="field">
+                    <span>Document Type</span>
+                    <app-chip-group
+                      label="Document Type"
+                      [chips]="kindChips"
+                      [value]="kind()"
+                      (valueChange)="kind.set($any($event))"
+                    />
+                  </div>
+                  <label class="field">
+                    Notes
+                    <input
+                      class="in"
+                      type="text"
+                      autocomplete="off"
+                      placeholder="Describe this document"
+                      [value]="notes()"
+                      (input)="notes.set(value($event))"
+                    />
+                  </label>
+                  <div class="form-actions">
+                    <app-button [loading]="lands.saving()" (pressed)="uploadDocument()">
+                      Upload
+                    </app-button>
+                    <app-button variant="secondary" (pressed)="pendingUpload.set(null)">
+                      Cancel
+                    </app-button>
+                  </div>
+                </div>
+              } @else {
+                <button
+                  type="button"
+                  class="dropzone"
+                  [class.over]="dragging()"
+                  (click)="chooseFile()"
+                  (dragover)="onDragOver($event)"
+                  (dragleave)="dragging.set(false)"
+                  (drop)="onDrop($event)"
+                >
+                  <app-icon name="upload" />
+                  Drop an image or PDF, or choose a file
+                </button>
               }
             </div>
           }
-        </div>
-      }
 
-      <input
-        #picker
-        type="file"
-        class="offscreen"
-        tabindex="-1"
-        aria-label="Document file"
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
-        (change)="onPicked($event)"
-      />
-    </section>
-
-    <section class="block">
-      <app-land-valuations [land]="l" (changed)="load()" />
-    </section>
-
-    <section class="block">
-      <h2 class="t-heading">Projects on This Land Record</h2>
-      @if (l.projects.length === 0) {
-        <div class="card">
-          <p class="t-body">No projects reference this land record yet.</p>
-          <p class="t-small">Select it on the New Project form or in a project's settings.</p>
-        </div>
-      } @else {
-        <div class="card projects">
-          @for (project of l.projects; track project.id) {
-            <a class="project" [routerLink]="['/projects', project.id]">
-              <span class="t-body">{{ project.name }}</span>
-              <span class="t-micro">
-                {{ project.status }}
-                @if (project.archived_at) {
-                  &middot; archived
-                }
-              </span>
-            </a>
+          <input
+            #picker
+            type="file"
+            class="visually-hidden"
+            tabindex="-1"
+            aria-label="Document file"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+            (change)="onPicked($event)"
+          />
+        </section>
+        <section class="card history-card" aria-labelledby="land-history">
+          <h2 id="land-history" class="h2 history-title">History</h2>
+          <app-change-history [target]="historyTarget()" [exponent]="l.currency_exponent ?? 2" />
+        </section>
+      </div>
+      <div class="side-col stack">
+        <section class="card flush-card" aria-labelledby="land-valuations">
+          <app-land-valuations [land]="l" (changed)="load()" />
+        </section>
+        <section class="card flush-card" aria-labelledby="land-projects">
+          <h2 id="land-projects" class="h2 section-head">Projects on This Land</h2>
+          @if (l.projects.length === 0) {
+            <div class="row-note">
+              <p class="t-body">No projects reference this land record yet.</p>
+              <p class="t-small">Select it on the New Project form or in a project's settings.</p>
+            </div>
+          } @else {
+            @for (project of l.projects; track project.id) {
+              <a class="project" [routerLink]="['/projects', project.id]">
+                <span class="project-info">
+                  <span class="project-name">{{ project.name }}</span>
+                  <span class="sub">{{ projectLine(project) }}</span>
+                </span>
+                <app-icon name="chevron-right" />
+              </a>
+            }
           }
-        </div>
-      }
-    </section>
+        </section>
+      </div>
+    </div>
   } @else {
-    <div class="card">
+    <div class="card empty">
       <p class="t-body">Land record not found.</p>
-      <p class="t-small"><a class="link" routerLink="/lands">Back to Land</a></p>
+      <p class="t-small"><a routerLink="/lands">Back to Land</a></p>
     </div>
   }
 </div>

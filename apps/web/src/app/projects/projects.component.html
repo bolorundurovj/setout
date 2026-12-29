@@ -1,178 +1,253 @@
-<app-topbar title="Projects">
-  <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-    {{ archivedLabel() }}
-  </app-toggle>
-  <app-button variant="secondary" (pressed)="importWorkbook()">Import Spreadsheet</app-button>
+<app-topbar title="Projects" eyebrow="Expenses are added inside a project">
+  <button type="button" class="btn2" (click)="importWorkbook()">
+    <app-icon name="upload" />
+    Import Spreadsheet
+  </button>
   @if (!showForm()) {
-    <app-button (pressed)="openForm()">New Project</app-button>
+    <button type="button" class="btn" (click)="openForm()">
+      <app-icon name="plus" />
+      New Project
+    </button>
   }
 </app-topbar>
 
 <div class="page">
-  <div class="intro">
-    <h1 class="t-heading">Choose a Project</h1>
-    <p class="prose">
-      Expenses are added from within a project. A new project needs a name and a currency.
-      Categories and a budget are added afterwards.
-    </p>
-  </div>
-
-  @if (projects.summary(); as summary) {
-    <div class="summary">
-      <span>{{ summaryLine() }}</span>
-      <span class="summary-figure">{{ summaryFigure() }}</span>
-    </div>
-  }
-
   @if (showForm()) {
-    <div class="panel stack">
-      <h2 class="t-heading">New Project</h2>
-      <div class="field">
-        <label class="t-micro" for="project-name">Name</label>
+    <section class="panel new-project" aria-labelledby="new-project-heading">
+      <h2 id="new-project-heading" class="h2">New Project</h2>
+      <label class="field">
+        Project Name
         <input
           id="project-name"
-          class="input-field"
+          class="in"
           type="text"
+          autocomplete="off"
           [(ngModel)]="name"
-          placeholder="Project name"
+          placeholder="Jacaranda Close, Ewuru"
         />
+      </label>
+      <div class="pair">
+        <div class="field">
+          <label for="project-currency">Currency</label>
+          <select
+            id="project-currency"
+            class="in"
+            aria-describedby="project-currency-hint"
+            [(ngModel)]="currencyCode"
+          >
+            @for (currency of projects.currencies(); track currency.code) {
+              <option [value]="currency.code">{{ currency.code }} · {{ currency.name }}</option>
+            }
+          </select>
+          <span id="project-currency-hint" class="sub hint"
+            >Set when the project is created and cannot be changed</span
+          >
+        </div>
+        <div class="field">
+          <span id="project-land-label">Land Record</span>
+          <app-option-picker
+            label="Land Record"
+            [options]="landOptions()"
+            [value]="landId()"
+            [serverFilter]="true"
+            [total]="lands.choicesTotal()"
+            [hasMore]="lands.choicesHasMore()"
+            [loading]="lands.choicesLoading()"
+            (valueChange)="landId.set($event)"
+            (searchChange)="lands.loadChoices($event)"
+            (loadMore)="lands.loadMoreChoices()"
+          />
+          <span class="sub hint">Optional; it can be set later in Settings</span>
+        </div>
       </div>
-      <div class="field">
-        <label class="t-micro" for="project-currency">Currency</label>
-        <select id="project-currency" class="input-field" [(ngModel)]="currencyCode">
-          @for (currency of projects.currencies(); track currency.code) {
-            <option [value]="currency.code">{{ currency.code }} - {{ currency.name }}</option>
-          }
-        </select>
-        <span class="t-small">Set when the project is created and cannot be changed.</span>
-      </div>
-      <div class="field">
-        <span class="t-micro">Land</span>
-        <app-chip-group
-          label="Land"
-          [chips]="landChips()"
-          [value]="landId()"
-          [serverFilter]="true"
-          [total]="lands.choicesTotal()"
-          [hasMore]="lands.choicesHasMore()"
-          [loading]="lands.choicesLoading()"
-          (valueChange)="landId.set($event)"
-          (searchChange)="lands.loadChoices($event)"
-          (loadMore)="lands.loadMoreChoices()"
-        />
-        <span class="t-small">Can be set later in the project settings.</span>
-      </div>
-      <div class="field">
-        <label class="t-micro" for="project-notes">Notes</label>
-        <input id="project-notes" class="input-field" type="text" [(ngModel)]="notes" />
-      </div>
+      <label class="field">
+        Notes
+        <textarea id="project-notes" class="in" rows="3" [(ngModel)]="notes"></textarea>
+      </label>
       <div class="form-actions">
-        <app-button variant="secondary" (pressed)="cancel()">Cancel</app-button>
+        <button type="button" class="btn2" (click)="cancel()">Cancel</button>
         <app-button [disabled]="!isValid()" [loading]="projects.loading()" (pressed)="save()">
           Create Project
         </app-button>
       </div>
-    </div>
+    </section>
   }
 
+  <div class="filter-bar">
+    <div class="filters" role="group" aria-label="Project status">
+      @for (option of filters(); track option.value) {
+        <button
+          type="button"
+          class="chip solid"
+          [attr.aria-pressed]="option.value === filter()"
+          (click)="selectFilter(option.value)"
+        >
+          {{ option.label }}
+          @if (option.count !== null) {
+            <span class="count">{{ option.count }}</span>
+          }
+        </button>
+      }
+    </div>
+    <span class="spacer"></span>
+    @if (summaryFigure()) {
+      <span class="sub">{{ summaryFigure() }}</span>
+    }
+    <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
+      Show Archived
+    </app-toggle>
+  </div>
+
   @if (projects.error()) {
-    <p class="t-small error">{{ projects.error() }}</p>
+    <p class="banner danger" role="alert">{{ projects.error() }}</p>
   }
 
   @if (projects.projects().length === 0) {
     @if (projects.status() === 'ready') {
-      <div class="card">
-        <p class="t-body">No projects yet.</p>
-        <p class="t-small">Create one to start tracking project expenses.</p>
+      <div class="card empty">
+        @if (filter()) {
+          <span class="t-body">No {{ filterName() }} projects.</span>
+          <button type="button" class="link" (click)="selectFilter('')">Show All Projects</button>
+        } @else {
+          <span class="t-body">No projects yet.</span>
+          <span class="sub">Create one to start tracking project expenses.</span>
+        }
       </div>
     } @else if (projects.status() !== 'error') {
-      <p class="t-small muted">Loading projects…</p>
+      <p class="sub" role="status">Loading projects…</p>
     }
   } @else {
-    @for (project of projects.projects(); track project.id) {
-      <article class="project-card" [class.archived]="project.archived_at">
-        <div class="project-body">
-          <div class="initials t-mono">{{ initials(project.name) }}</div>
-          <div class="project-main">
+    <div class="grid">
+      @for (project of projects.projects(); track project.id) {
+        <article class="card project-card" [class.archived]="project.archived_at">
+          <a class="project-body" [routerLink]="['/projects', project.id]">
             <div class="project-head">
-              <h2 class="project-name">{{ project.name }}</h2>
-              <app-currency-pill [code]="project.currency_code" />
+              <span class="initials" [class.neutral]="!project.budgeted_amount" aria-hidden="true">
+                {{ initials(project.name) }}
+              </span>
+              <span class="titles">
+                <span class="project-name">{{ project.name }}</span>
+                <span class="sub">{{ placeLine(project) }}</span>
+              </span>
+              <span [class]="'tag status ' + statusTone(project)">
+                {{ statusName(project) }}
+              </span>
             </div>
 
-            <div class="figures">
-              <div class="figure">
-                <span class="t-micro">Budgeted</span>
-                <span class="figure-value t-mono">{{ budgetedLabel(project) }}</span>
-              </div>
-              <div class="figure">
-                <span class="t-micro">Spent</span>
-                <span class="figure-value t-mono">{{ spentLabel(project) }}</span>
-              </div>
-              <div class="figure">
-                <span class="t-micro">{{ varianceLabel(project) }}</span>
-                <span class="figure-value t-mono" [class.over-budget]="isOverBudget(project)">
-                  {{ variance(project) }}
+            @if (project.budgeted_amount) {
+              <div class="figures">
+                <span class="figure">
+                  <span class="lbl">Budgeted</span>
+                  <span class="figure-value num">{{ budgetedLabel(project) }}</span>
+                </span>
+                <span class="figure">
+                  <span class="lbl">Spent</span>
+                  <span class="figure-value num">{{ spentLabel(project) }}</span>
+                </span>
+                <span class="figure" [class.over-budget]="isOverBudget(project)">
+                  <span class="lbl">{{ varianceLabel(project) }}</span>
+                  <span class="figure-value num">{{ variance(project) }}</span>
                 </span>
               </div>
-            </div>
+              <span class="meter" aria-hidden="true">
+                <span
+                  [class.near]="isNearBudget(project)"
+                  [style.width.%]="usedPercent(project)"
+                ></span>
+                <span class="over" [style.width.%]="overBudgetPercent(project)"></span>
+              </span>
+            } @else {
+              <span class="no-budget">
+                <span class="no-budget-title">No budget yet</span>
+                <span class="sub">
+                  @if (project.spent_amount) {
+                    {{ spentLabel(project) }} spent so far.
+                  }
+                  Start from a category preset, import a spreadsheet, or record expenses first and
+                  budget later.
+                </span>
+              </span>
+            }
+          </a>
 
-            <div class="meter">
-              <span class="meter-used" [style.width.%]="usedPercent(project)"></span>
-              <span class="meter-over" [style.width.%]="overBudgetPercent(project)"></span>
-            </div>
-
-            <p class="project-status t-small">{{ statusLine(project) }}</p>
+          <div class="project-actions">
+            @if (isPending(project.id, 'close')) {
+              <span class="confirm">Close {{ project.name }}?</span>
+              <button type="button" class="btn sm" (click)="close(project.id)">Yes, Close</button>
+              <button type="button" class="btn2 sm" (click)="cancelPending()">Cancel</button>
+            } @else if (isPending(project.id, 'archive')) {
+              <span class="confirm">Archive this project? It can be restored.</span>
+              <button type="button" class="btn-danger sm" (click)="archive(project.id)">
+                Yes, Archive
+              </button>
+              <button type="button" class="btn2 sm" (click)="cancelPending()">Cancel</button>
+            } @else if (isPending(project.id, 'delete')) {
+              <span class="confirm danger">Type DELETE to confirm:</span>
+              <input
+                appDeleteConfirm
+                class="in delete-input"
+                [value]="deleteConfirmationText()"
+                (input)="deleteConfirmationText.set(value($event))"
+              />
+              <button
+                type="button"
+                class="btn-danger sm"
+                [disabled]="!canConfirmDelete()"
+                (click)="deletePermanently(project.id)"
+              >
+                Delete
+              </button>
+              <button type="button" class="btn2 sm" (click)="cancelPending()">Cancel</button>
+            } @else if (project.archived_at) {
+              <span class="sub">{{ statusLine(project) }}</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn2 sm" (click)="restore(project.id)">Restore</button>
+              <button
+                type="button"
+                class="btn-danger sm"
+                (click)="requestConfirmation(project.id, 'delete')"
+              >
+                Delete
+              </button>
+            } @else if (project.status === 'closed') {
+              <span class="sub">{{ statusLine(project) }}</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn2 sm" (click)="reopen(project.id)">Reopen</button>
+              <button
+                type="button"
+                class="link danger"
+                (click)="requestConfirmation(project.id, 'archive')"
+              >
+                Archive
+              </button>
+            } @else {
+              @if (!project.budgeted_amount) {
+                <button type="button" class="btn sm" (click)="setBudget(project.id)">
+                  Set a Budget
+                </button>
+              }
+              <button
+                type="button"
+                class="btn2 sm"
+                [attr.aria-label]="'New Expense in ' + project.name"
+                (click)="addExpense(project.id)"
+              >
+                <app-icon name="plus" />
+                New Expense
+              </button>
+              <span class="spacer"></span>
+              <button
+                type="button"
+                class="link quiet"
+                (click)="requestConfirmation(project.id, 'close')"
+              >
+                Close Project
+              </button>
+            }
           </div>
-        </div>
-
-        <div class="project-actions">
-          @if (isPending(project.id, 'close')) {
-            <span class="confirm t-small">Close this project?</span>
-            <app-button (pressed)="close(project.id)">Yes, Close</app-button>
-            <app-button variant="secondary" (pressed)="cancelPending()">Cancel</app-button>
-          } @else if (isPending(project.id, 'archive')) {
-            <span class="confirm t-small">Archive this project? It can be restored.</span>
-            <app-button variant="danger" (pressed)="archive(project.id)">Yes, Archive</app-button>
-            <app-button variant="secondary" (pressed)="cancelPending()">Cancel</app-button>
-          } @else if (isPending(project.id, 'delete')) {
-            <span class="confirm danger t-small">Type DELETE to confirm:</span>
-            <input
-              appDeleteConfirm
-              class="input-field delete-input"
-              [value]="deleteConfirmationText()"
-              (input)="deleteConfirmationText.set(value($event))"
-            />
-            <app-button
-              variant="danger"
-              [disabled]="!canConfirmDelete()"
-              (pressed)="deletePermanently(project.id)"
-            >
-              Delete
-            </app-button>
-            <app-button variant="secondary" (pressed)="cancelPending()">Cancel</app-button>
-          } @else if (project.archived_at) {
-            <app-button variant="secondary" (pressed)="restore(project.id)">Restore</app-button>
-            <app-button variant="danger" (pressed)="requestConfirmation(project.id, 'delete')"
-              >Delete</app-button
-            >
-          } @else if (project.status === 'closed') {
-            <app-button (pressed)="open(project.id)">Open</app-button>
-            <app-button variant="secondary" (pressed)="reopen(project.id)">Reopen</app-button>
-            <app-button variant="danger" (pressed)="requestConfirmation(project.id, 'archive')"
-              >Archive</app-button
-            >
-          } @else {
-            <app-button (pressed)="open(project.id)">Open</app-button>
-            <app-button variant="secondary" (pressed)="addExpense(project.id)">
-              New Expense
-            </app-button>
-            <app-button variant="secondary" (pressed)="requestConfirmation(project.id, 'close')">
-              Close
-            </app-button>
-          }
-        </div>
-      </article>
-    }
+        </article>
+      }
+    </div>
 
     <div
       class="sentinel"
@@ -180,9 +255,9 @@
       (appInfiniteScroll)="loadMore()"
     >
       @if (projects.hasMore()) {
-        <span class="t-small">Loading more…</span>
-      } @else {
-        <span class="t-small">All {{ projects.total() | count: 'project' }} shown.</span>
+        <span class="sub">Loading more…</span>
+      } @else if (projects.total() > pageSize) {
+        <span class="sub">All {{ projects.total() | count: 'project' }} shown.</span>
       }
     </div>
   }

@@ -9,7 +9,7 @@
 ></div>
 
 @if (locationError()) {
-  <p role="alert">{{ locationError() }}</p>
+  <p class="field-error" role="alert">{{ locationError() }}</p>
 }
 
 @if (tilesFailed()) {
@@ -19,10 +19,12 @@
 @if (editable()) {
   @if (mode() === 'pin') {
     <div class="tools">
-      <app-button variant="secondary" (pressed)="dropPin()">Place Pin at Map Centre</app-button>
-      <app-button variant="secondary" (pressed)="locate()">Use My Location</app-button>
+      <app-button variant="secondary" size="small" (pressed)="dropPin()"
+        >Place Pin at Map Centre</app-button
+      >
+      <app-button variant="secondary" size="small" (pressed)="locate()">Use My Location</app-button>
       @if (point()) {
-        <app-button variant="secondary" (pressed)="clearPin()">Remove Pin</app-button>
+        <app-button variant="secondary" size="small" (pressed)="clearPin()">Remove Pin</app-button>
       }
     </div>
     <p class="t-small muted" [id]="hintId">
@@ -35,12 +37,12 @@
     </p>
   } @else {
     <div class="tools">
-      <app-button variant="secondary" (pressed)="addPointAtCentre()">
+      <app-button variant="secondary" size="small" (pressed)="addPointAtCentre()">
         Add Point at Map Centre
       </app-button>
       @if (points().length) {
-        <app-button variant="secondary" (pressed)="undo()">Undo Last Point</app-button>
-        <app-button variant="secondary" (pressed)="clear()">Clear Boundary</app-button>
+        <app-button variant="secondary" size="small" (pressed)="undo()">Undo Last Point</app-button>
+        <app-button variant="secondary" size="small" (pressed)="clear()">Clear Boundary</app-button>
       }
     </div>
     <p class="t-small muted" [id]="hintId">
