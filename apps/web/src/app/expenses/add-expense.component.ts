@@ -1,7 +1,7 @@
-import { ArchiveConfirmComponent } from '../ui/archive-confirm.component';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
   effect,
@@ -9,6 +9,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type {
@@ -27,52 +28,75 @@ import { BudgetService } from '../budget/budget.service';
 import { formatMoney, parseMoney } from '../budget/money';
 import { ItemService } from '../items/item.service';
 import { PersonService } from '../people/person.service';
+import { ProjectService } from '../projects/project.service';
 import { DeliveryService } from '../deliveries/delivery.service';
+import { isoDay } from '../shared/dates';
 import { ToastService } from '../toast.service';
 import { ButtonComponent } from '../ui/button.component';
 import { Chip, ChipGroupComponent } from '../ui/chip-group.component';
 import { currencySymbol } from '../ui/currency-pill.component';
+import { debounce } from '../ui/debounce';
 import { DeleteConfirmDirective, isDeleteConfirmed } from '../ui/delete-confirm.directive';
+import { IconComponent } from '../ui/icon.component';
 import { MoneyHintComponent } from '../ui/money-hint.component';
+import { OptionPickerComponent } from '../ui/option-picker.component';
 import { ToggleComponent } from '../ui/toggle.component';
 import { VendorService } from '../vendors/vendor.service';
 import { ExpenseService } from './expense.service';
 
-import { isoDay } from '../shared/dates';
+// Up to this many categories show as chips; more use a picker.
+const CATEGORY_CHIP_LIMIT = 12;
+
+export interface BudgetImpact {
+  tone: 'danger' | 'warn' | 'ok' | 'none';
+  title: string;
+  detail: string;
+}
 
 @Component({
   selector: 'app-add-expense',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    ArchiveConfirmComponent,
     ButtonComponent,
     ChangeHistoryComponent,
     ChipGroupComponent,
     DeleteConfirmDirective,
+    IconComponent,
     MoneyHintComponent,
+    OptionPickerComponent,
     ToggleComponent,
   ],
   templateUrl: './add-expense.component.html',
   styleUrl: './add-expense.component.scss',
 })
 export class AddExpenseComponent {
-  readonly project = input.required<ProjectRead>();
+  readonly project = input<ProjectRead | null>(null);
+  /** Shows a Project field first, for New Expense opened outside a project. */
+  readonly chooseProject = input(false);
   readonly expenseToEdit = input<ExpenseRead | null>(null);
 
   readonly saved = output<void>();
-  readonly isEditing = computed(() => this.expenseToEdit() !== null);
   readonly closed = output<void>();
+  readonly isEditing = computed(() => this.expenseToEdit() !== null);
 
   readonly expenses = inject(ExpenseService);
   readonly items = inject(ItemService);
   readonly vendors = inject(VendorService);
   readonly people = inject(PersonService);
+  readonly projects = inject(ProjectService);
   private readonly budget = inject(BudgetService);
   readonly agreements = inject(AgreementService);
   private readonly toast = inject(ToastService);
   private readonly deliveries = inject(DeliveryService);
   readonly attachments = inject(AttachmentService);
+
+  readonly chosenProjectId = signal('');
+  readonly current = computed<ProjectRead | null>(() => {
+    if (!this.chooseProject()) return this.project();
+    const id = this.chosenProjectId();
+    return this.projects.choices().find((p) => p.id === id) ?? null;
+  });
 
   readonly categoryId = signal('');
   readonly description = signal('');
@@ -97,10 +121,16 @@ export class AddExpenseComponent {
   readonly addingVendor = signal(false);
   readonly newVendorName = signal('');
   readonly suggestedCategoryId = signal<string | null>(null);
+  readonly suggestedFrom = signal<'description' | 'history' | null>(null);
   readonly categoryExplicitlyCleared = signal(false);
+  readonly moreOpen = signal(false);
+  readonly pickingDate = signal(false);
+  readonly submitted = signal(false);
+  readonly dragging = signal(false);
 
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
-  readonly selectedFile = signal<File | null>(null);
+  private readonly host = inject(ElementRef<HTMLElement>);
+  readonly selectedFiles = signal<File[]>([]);
   readonly saveError = signal('');
   readonly submitting = signal(false);
   private pendingExpense: ExpenseRead | null = null;
@@ -108,16 +138,36 @@ export class AddExpenseComponent {
   readonly showArchivedAttachments = signal(false);
   readonly pendingDeleteAttachment = signal<string | null>(null);
   readonly deleteAttachmentText = signal('');
+  private readonly debouncedDescription = debounce<string>(
+    (text) => void this.suggestFromDescription(text),
+    400,
+  );
 
-  readonly symbol = computed(() => currencySymbol(this.project().currency_code));
+  readonly symbol = computed(() => {
+    const project = this.current();
+    return project ? currencySymbol(project.currency_code) : '';
+  });
+
+  readonly projectChips = computed<Chip[]>(() =>
+    this.projects.choices().map((p) => ({ value: p.id, label: p.name, detail: p.currency_code })),
+  );
+
+  /** Budget figures belong to one project; figures for another project are never shown. */
+  private readonly budgetReady = computed(() => {
+    const project = this.current();
+    return !!project && this.budget.budget()?.project_id === project.id;
+  });
+
+  readonly leafCategories = computed(() =>
+    this.budgetReady() ? this.budget.categories().filter((category) => !category.is_group) : [],
+  );
 
   readonly categoryChips = computed<Chip[]>(() => [
     { value: '', label: 'Uncategorised' },
-    ...this.budget
-      .categories()
-      .filter((category) => !category.is_group)
-      .map((category) => ({ value: category.id, label: category.name })),
+    ...this.leafCategories().map((category) => ({ value: category.id, label: category.name })),
   ]);
+
+  readonly categoryPicker = computed(() => this.categoryChips().length > CATEGORY_CHIP_LIMIT);
 
   readonly dateChips = computed<Chip[]>(() => [
     { value: isoDay(), label: 'Today' },
@@ -151,6 +201,22 @@ export class AddExpenseComponent {
       .map((person) => ({ value: person.id, label: person.name, detail: person.role })),
   ]);
 
+  readonly agreementChips = computed<Chip[]>(() => [
+    { value: '', label: 'None' },
+    ...this.agreements
+      .agreements()
+      .filter((a) => a.project_id === this.current()?.id)
+      .map((a) => ({ value: a.id, label: `${a.vendor_name}: ${a.description}` })),
+  ]);
+
+  readonly agreementNote = computed(() => {
+    const agreement = this.agreements.agreements().find((a) => a.id === this.agreementId());
+    if (!agreement) return '';
+    return agreement.balance_amount === 0
+      ? 'This agreement is fully paid.'
+      : `Balance: ${this.money(agreement.balance_amount)}.`;
+  });
+
   readonly quantityValue = computed<number | null>(() => {
     const cleaned = this.quantity().replace(/[\s,]/g, '');
     if (!/^\d*\.?\d*$/.test(cleaned) || cleaned === '' || cleaned === '.') {
@@ -161,13 +227,20 @@ export class AddExpenseComponent {
   });
 
   readonly unitRateMinor = computed(() =>
-    parseMoney(this.unitRate(), this.project().currency_exponent),
+    parseMoney(this.unitRate(), this.current()?.currency_exponent ?? 2),
   );
 
   readonly calculatedAmount = computed(() => {
     const quantity = this.quantityValue();
     const rate = this.unitRateMinor();
     return quantity === null || rate === null ? null : Math.round(quantity * rate);
+  });
+
+  readonly amountValue = computed(() => {
+    const calculated = this.calculatedAmount();
+    return calculated !== null
+      ? calculated
+      : parseMoney(this.amount(), this.current()?.currency_exponent ?? 2);
   });
 
   readonly changeTarget = computed<ChangeTarget | null>(() => {
@@ -180,92 +253,151 @@ export class AddExpenseComponent {
     return expense ? this.attachments.forParent(this.parentOf(expense.id)) : [];
   });
 
-  readonly fileLabel = computed(() => {
-    const file = this.selectedFile();
-    if (!file) {
-      return 'Choose an image or a PDF.';
+  readonly projectError = computed(() =>
+    this.submitted() && this.chooseProject() && !this.current() ? 'Choose a project.' : '',
+  );
+
+  readonly amountError = computed(() => {
+    if (this.calculatedAmount() !== null) return '';
+    const text = this.amount().trim();
+    if (!text) return this.submitted() ? 'Enter an amount.' : '';
+    return this.submitted() && this.amountValue() === null ? 'Enter an amount such as 12,500.' : '';
+  });
+
+  readonly descriptionError = computed(() =>
+    this.submitted() && !this.description().trim() ? 'Enter a description.' : '',
+  );
+
+  /**
+   * What the expense does to its category's budget, worked out from the loaded budget, so
+   * it always matches the project and category chosen now.
+   */
+  readonly impact = computed<BudgetImpact | null>(() => {
+    const categoryId = this.categoryId();
+    if (!categoryId || !this.budgetReady()) return null;
+    const category = this.leafCategories().find((c) => c.id === categoryId);
+    if (!category) return null;
+    const editing = this.expenseToEdit();
+    const already =
+      category.spent_amount -
+      (editing && !editing.archived_at && editing.category_id === categoryId ? editing.amount : 0);
+    const amount = this.amountValue() ?? 0;
+    const projected = already + amount;
+    const budgeted = category.budgeted_amount;
+    if (budgeted <= 0) {
+      return { tone: 'none', title: '', detail: `No budget is set for ${category.name}.` };
     }
-    return `${file.name} · ${this.attachments.formatSize(file.size)}`;
+    const figures = `${this.money(projected)} of ${this.money(budgeted)}`;
+    if (projected > budgeted) {
+      const title =
+        already > budgeted
+          ? `${category.name} is already over budget`
+          : `This takes ${category.name} over budget`;
+      return {
+        tone: 'danger',
+        title,
+        detail: `${this.money(projected - budgeted)} over, ${figures}. You can still save it.`,
+      };
+    }
+    if (projected >= budgeted * 0.9) {
+      return {
+        tone: 'warn',
+        title: `${category.name} is near its budget`,
+        detail: `${this.money(budgeted - projected)} left, ${figures}.`,
+      };
+    }
+    return {
+      tone: 'ok',
+      title: '',
+      detail: `${this.money(budgeted - projected)} left in ${category.name} after this, ${figures}.`,
+    };
   });
 
   constructor() {
     effect(() => {
       const expense = this.expenseToEdit();
       if (expense) {
-        this.prefill(expense);
-        this.showArchivedAttachments.set(false);
-        this.cancelDeleteAttachment();
-        void this.attachments.load(this.parentOf(expense.id));
+        untracked(() => {
+          this.prefill(expense);
+          this.showArchivedAttachments.set(false);
+          this.cancelDeleteAttachment();
+          void this.attachments.load(this.parentOf(expense.id));
+        });
       }
     });
     effect(() => {
-      if (this.isEditing() || this.budget.categories().length === 0) {
-        return;
-      }
+      const project = this.current();
+      if (!project) return;
+      untracked(() => this.loadProjectData(project));
+    });
+    effect(() => {
+      if (!this.chooseProject() || this.chosenProjectId()) return;
+      const first = this.projects.choices().find((p) => p.status === 'active');
+      if (first) untracked(() => this.chosenProjectId.set(first.id));
+    });
+    effect(() => {
+      if (this.isEditing() || !this.budgetReady()) return;
       const itemId = this.itemId();
       const vendorId = this.vendorId();
       if (!itemId && !vendorId) {
-        this.suggestedCategoryId.set(null);
+        if (untracked(this.suggestedFrom) === 'history') this.suggestedCategoryId.set(null);
         return;
       }
       void this.suggestCategory(itemId, vendorId);
     });
     queueMicrotask(() => {
-      if (this.budget.categories().length === 0) {
-        void this.budget.load(this.project().id);
-      }
-      if (this.agreements.agreements().length === 0) {
-        void this.agreements.load(this.project().id);
-      }
-      if (this.items.choices().length === 0) {
-        void this.items.loadChoices();
-      }
-      if (this.vendors.choices().length === 0) {
-        void this.vendors.loadChoices();
-      }
-      if (this.people.choices().length === 0) {
-        void this.people.loadChoices();
-      }
+      if (this.chooseProject()) void this.projects.loadChoices();
+      if (this.items.choices().length === 0) void this.items.loadChoices();
+      if (this.vendors.choices().length === 0) void this.vendors.loadChoices();
+      if (this.people.choices().length === 0) void this.people.loadChoices();
     });
+    inject(DestroyRef).onDestroy(() => this.debouncedDescription.cancel());
   }
 
-  readonly agreementChips = computed<Chip[]>(() => [
-    { value: '', label: 'None' },
-    ...this.agreements
-      .agreements()
-      .map((a) => ({ value: a.id, label: `${a.vendor_name}: ${a.description}` })),
-  ]);
-
-  readonly agreementNote = computed(() => {
-    const agreement = this.agreements.agreements().find((a) => a.id === this.agreementId());
-    if (!agreement) {
-      return '';
+  private loadProjectData(project: ProjectRead): void {
+    if (this.budget.budget()?.project_id !== project.id) void this.budget.load(project.id);
+    const agreements = this.agreements.agreements();
+    if (agreements.length === 0 || agreements[0].project_id !== project.id) {
+      void this.agreements.load(project.id);
     }
-    const project = this.project();
-    const balance = formatMoney(
-      agreement.balance_amount,
-      project.currency_code,
-      project.currency_exponent,
-    );
-    return agreement.balance_amount === 0
-      ? 'This agreement is fully paid.'
-      : `Balance: ${balance}.`;
-  });
+  }
+
+  /** Category, agreement and item price are per project, so a new project clears them. */
+  pickProject(projectId: string): void {
+    if (projectId === this.chosenProjectId()) return;
+    this.chosenProjectId.set(projectId);
+    this.categoryId.set('');
+    this.suggestedCategoryId.set(null);
+    this.suggestedFrom.set(null);
+    this.categoryExplicitlyCleared.set(false);
+    this.agreementId.set('');
+    this.lastPrice.set(null);
+    const itemId = this.itemId();
+    if (itemId) void this.pickItem(itemId);
+    if (this.description().trim()) this.debouncedDescription.call(this.description());
+  }
 
   value(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
 
   money(minor: number): string {
-    const project = this.project();
-    return formatMoney(minor, project.currency_code, project.currency_exponent);
+    const project = this.current();
+    return project ? formatMoney(minor, project.currency_code, project.currency_exponent) : '';
+  }
+
+  private get exponent(): number {
+    return this.current()?.currency_exponent ?? 2;
   }
 
   categoryNote(): string {
     if (!this.categoryId()) {
       return 'No category selected. You can categorise this expense later.';
     }
-    return this.categoryId() === this.suggestedCategoryId() ? 'Suggested from past expenses.' : '';
+    if (this.categoryId() !== this.suggestedCategoryId()) return '';
+    return this.suggestedFrom() === 'description'
+      ? 'Suggested from the description. You can leave it uncategorised.'
+      : 'Suggested from past expenses.';
   }
 
   calculationNote(): string {
@@ -293,40 +425,58 @@ export class AddExpenseComponent {
 
   lastPriceWhere(): string {
     const last = this.lastPrice();
-    if (last === null) {
-      return '';
-    }
+    if (last === null) return '';
     const source = last.vendor_name ? `from ${last.vendor_name}` : 'vendor not recorded';
     return `${source} on ${last.spent_on}`;
   }
 
   amountMinor(): number | null {
-    const calculated = this.calculatedAmount();
-    return calculated !== null
-      ? calculated
-      : parseMoney(this.amount(), this.project().currency_exponent);
+    return this.amountValue();
   }
 
   canSave(): boolean {
     const amount = this.amountMinor();
-    return this.description().trim().length > 0 && amount !== null && amount >= 0;
+    return (
+      !!this.current() && this.description().trim().length > 0 && amount !== null && amount >= 0
+    );
   }
 
-  saveHint(): string {
-    return this.canSave() ? '' : 'Description and amount are required.';
+  onDescription(event: Event): void {
+    const text = this.value(event);
+    this.description.set(text);
+    if (!this.isEditing()) this.debouncedDescription.call(text);
+  }
+
+  private async suggestFromDescription(text: string): Promise<void> {
+    const project = this.current();
+    if (!project || this.isEditing() || this.categoryId() || this.categoryExplicitlyCleared()) {
+      return;
+    }
+    const categoryId = await this.expenses.suggestFromDescription(project.id, text);
+    if (
+      categoryId &&
+      this.current()?.id === project.id &&
+      this.description() === text &&
+      !this.categoryId() &&
+      !this.categoryExplicitlyCleared() &&
+      this.leafCategories().some((c) => c.id === categoryId)
+    ) {
+      this.categoryId.set(categoryId);
+      this.suggestedCategoryId.set(categoryId);
+      this.suggestedFrom.set('description');
+    }
   }
 
   async pickItem(itemId: string): Promise<void> {
     this.itemId.set(itemId);
     this.lastPrice.set(null);
-    if (!itemId) {
-      return;
-    }
-    const last = await this.items.lastPrice(this.project().id, itemId);
-    if (this.itemId() !== itemId) return;
+    const project = this.current();
+    if (!itemId || !project) return;
+    const last = await this.items.lastPrice(project.id, itemId);
+    if (this.itemId() !== itemId || this.current()?.id !== project.id) return;
     this.lastPrice.set(last);
     if (last && !this.unitRate().trim()) {
-      const exponent = this.project().currency_exponent;
+      const exponent = project.currency_exponent;
       this.unitRate.set((last.unit_rate / 10 ** exponent).toFixed(exponent));
     }
   }
@@ -334,37 +484,37 @@ export class AddExpenseComponent {
   pickCategory(categoryId: string): void {
     this.categoryId.set(categoryId);
     this.suggestedCategoryId.set(null);
+    this.suggestedFrom.set(null);
     this.categoryExplicitlyCleared.set(categoryId === '');
   }
 
   private async suggestCategory(itemId: string, vendorId: string): Promise<void> {
+    const project = this.current();
+    if (!project) return;
     const suggestion: CategorySuggestion | null = await this.expenses.suggestCategory(
-      this.project().id,
+      project.id,
       itemId || undefined,
       vendorId || undefined,
     );
     if (
       suggestion?.category_id &&
-      !this.categoryId() &&
+      this.current()?.id === project.id &&
+      (!this.categoryId() || this.suggestedFrom() === 'description') &&
       !this.categoryExplicitlyCleared() &&
       itemId === this.itemId() &&
       vendorId === this.vendorId()
     ) {
       this.categoryId.set(suggestion.category_id);
       this.suggestedCategoryId.set(suggestion.category_id);
+      this.suggestedFrom.set('history');
       this.categoryExplicitlyCleared.set(false);
     }
   }
 
   async addItem(): Promise<void> {
     const name = this.newItemName().trim();
-    if (!name) {
-      return;
-    }
-    const created = await this.items.add({
-      name,
-      unit: this.newItemUnit().trim() || null,
-    });
+    if (!name) return;
+    const created = await this.items.add({ name, unit: this.newItemUnit().trim() || null });
     if (created) {
       this.newItemName.set('');
       this.newItemUnit.set('');
@@ -377,9 +527,7 @@ export class AddExpenseComponent {
 
   async addVendor(): Promise<void> {
     const name = this.newVendorName().trim();
-    if (!name) {
-      return;
-    }
+    if (!name) return;
     const created = await this.vendors.add({ name });
     if (created) {
       this.vendorId.set(created.id);
@@ -396,7 +544,7 @@ export class AddExpenseComponent {
   }
 
   private prefill(expense: ExpenseRead): void {
-    const exponent = this.project().currency_exponent;
+    const exponent = this.exponent;
     const major = (minor: number | null): string =>
       minor === null ? '' : (minor / 10 ** exponent).toFixed(exponent);
 
@@ -413,14 +561,22 @@ export class AddExpenseComponent {
     this.unitRate.set(major(expense.unit_rate));
     this.costType.set(expense.cost_type ?? '');
     this.notes.set(expense.notes ?? '');
+    this.moreOpen.set(
+      !!expense.item_id ||
+        !!expense.paid_by_id ||
+        !!expense.agreement_id ||
+        expense.quantity !== null ||
+        !!expense.cost_type ||
+        !!expense.notes,
+    );
   }
 
-  toggleOutstandingDelivery(): void {
-    this.outstandingDelivery.update((on) => !on);
+  toggleOutstandingDelivery(on = !this.outstandingDelivery()): void {
+    this.outstandingDelivery.set(on);
   }
 
   private parentOf(expenseId: string): AttachmentParent {
-    return { attachedTo: 'expense', id: expenseId, projectId: this.project().id };
+    return { attachedTo: 'expense', id: expenseId, projectId: this.current()?.id ?? '' };
   }
 
   fileUrl(file: AttachmentRead): string {
@@ -435,20 +591,36 @@ export class AddExpenseComponent {
     return `${this.attachments.formatSize(file.byte_size)} · stored on your server`;
   }
 
+  selectedNote(file: File): string {
+    return `${file.name} · ${this.attachments.formatSize(file.size)}`;
+  }
+
   openFilePicker(): void {
     this.fileInput().nativeElement.click();
+  }
+
+  removeSelected(file: File): void {
+    this.selectedFiles.update((files) => files.filter((f) => f !== file));
+  }
+
+  onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragging.set(false);
+    void this.takeFiles(Array.from(event.dataTransfer?.files ?? []));
   }
 
   async onFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
-    if (!files.length) {
-      return;
-    }
     input.value = '';
+    await this.takeFiles(files);
+  }
+
+  private async takeFiles(files: File[]): Promise<void> {
+    if (!files.length) return;
     const existing = this.expenseToEdit();
     if (!existing) {
-      this.selectedFile.set(files[0]);
+      this.selectedFiles.update((current) => [...current, ...files]);
       return;
     }
     const parent = this.parentOf(existing.id);
@@ -470,32 +642,26 @@ export class AddExpenseComponent {
 
   async archiveAttachment(file: AttachmentRead): Promise<void> {
     const existing = this.expenseToEdit();
-    if (!existing) {
-      return;
-    }
+    if (!existing) return;
     await this.attachments.archive(this.parentOf(existing.id), file.id);
     this.lastArchived.set(file);
-    this.toast.show('Attachment archived. The expense is unchanged.');
+    this.toast.show('Attachment archived. The expense is unchanged.', 'success', {
+      action: { label: 'Undo', run: () => void this.restoreAttachment(file) },
+    });
   }
 
   async setShowArchivedAttachments(on: boolean): Promise<void> {
     this.showArchivedAttachments.set(on);
     this.cancelDeleteAttachment();
     const existing = this.expenseToEdit();
-    if (existing) {
-      await this.attachments.load(this.parentOf(existing.id), on);
-    }
+    if (existing) await this.attachments.load(this.parentOf(existing.id), on);
   }
 
   async restoreAttachment(file: AttachmentRead): Promise<void> {
     const existing = this.expenseToEdit();
-    if (!existing) {
-      return;
-    }
+    if (!existing) return;
     const restored = await this.attachments.restore(this.parentOf(existing.id), file.id);
-    if (this.lastArchived()?.id === file.id) {
-      this.lastArchived.set(null);
-    }
+    if (this.lastArchived()?.id === file.id) this.lastArchived.set(null);
     this.toast.show(
       restored
         ? `${restored.filename} restored.`
@@ -520,9 +686,7 @@ export class AddExpenseComponent {
 
   async deleteAttachmentPermanently(file: AttachmentRead): Promise<void> {
     const existing = this.expenseToEdit();
-    if (!existing || !this.canConfirmDeleteAttachment()) {
-      return;
-    }
+    if (!existing || !this.canConfirmDeleteAttachment()) return;
     await this.attachments.delete(this.parentOf(existing.id), file.id);
     this.cancelDeleteAttachment();
     this.toast.show(`${file.filename} deleted permanently.`);
@@ -530,16 +694,27 @@ export class AddExpenseComponent {
 
   async restoreLastArchived(): Promise<void> {
     const archived = this.lastArchived();
-    if (!archived) {
-      return;
-    }
-    await this.restoreAttachment(archived);
+    if (archived) await this.restoreAttachment(archived);
+  }
+
+  /** Moves focus to the first field with an error, so a keyboard user lands on it. */
+  private focusFirstError(): void {
+    queueMicrotask(() => {
+      const field = (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        '[aria-invalid="true"]',
+      );
+      field?.focus();
+    });
   }
 
   async save(another: boolean): Promise<void> {
-    const amount = this.amountMinor();
     // Ignores repeat submits, such as a double tap, while a save is in progress.
-    if (this.submitting() || this.expenses.saving() || !this.canSave() || amount === null) {
+    if (this.submitting() || this.expenses.saving()) return;
+    this.submitted.set(true);
+    const project = this.current();
+    const amount = this.amountMinor();
+    if (!this.canSave() || amount === null || !project) {
+      this.focusFirstError();
       return;
     }
     this.submitting.set(true);
@@ -563,13 +738,14 @@ export class AddExpenseComponent {
         cost_type: (this.costType() as CostType) || null,
         notes: this.notes().trim() || null,
       };
+      const impact = this.impact();
 
       this.saveError.set('');
       const creating = !this.isEditing();
       const existing = this.expenseToEdit() ?? this.pendingExpense;
       const saved = existing
-        ? await this.expenses.update(this.project().id, existing.id, body)
-        : await this.expenses.add(this.project().id, {
+        ? await this.expenses.update(project.id, existing.id, body)
+        : await this.expenses.add(project.id, {
             ...body,
             auto_categorize: !this.categoryExplicitlyCleared(),
           });
@@ -580,21 +756,26 @@ export class AddExpenseComponent {
       }
 
       if (creating) this.pendingExpense = saved;
-      const file = this.selectedFile();
-      if (creating && file) {
-        const added = await this.attachments.add(this.parentOf(saved.id), file);
-        if (!added) {
+      if (creating && this.selectedFiles().length) {
+        const failed: File[] = [];
+        for (const file of this.selectedFiles()) {
+          const added = await this.attachments.add(this.parentOf(saved.id), file);
+          if (!added) failed.push(file);
+        }
+        this.selectedFiles.set(failed);
+        if (failed.length) {
           this.saveError.set(
-            'Expense saved. Attachment could not be uploaded. Retry Save to upload it.',
+            failed.length === 1
+              ? 'Expense saved. Attachment could not be uploaded. Retry Save to upload it.'
+              : `Expense saved. ${failed.length} attachments could not be uploaded. Retry Save to upload them.`,
           );
           this.saved.emit();
           return;
         }
-        this.selectedFile.set(null);
       }
 
       if (creating && this.outstandingDelivery()) {
-        const delivery = await this.deliveries.add(this.project().id, {
+        const delivery = await this.deliveries.add(project.id, {
           expense_id: saved.id,
           description: this.deliveryDescription().trim() || null,
           expected: this.deliveryExpected().trim() || null,
@@ -606,21 +787,57 @@ export class AddExpenseComponent {
           this.saved.emit();
           return;
         }
+        this.outstandingDelivery.set(false);
       }
 
-      this.toast.show(
-        creating ? `${saved.description} recorded.` : `${saved.description} updated.`,
-      );
+      void this.budget.load(project.id, false, true);
       if (creating) {
+        this.expenses.markSaved(saved);
+        this.toast.show('Expense Saved', 'success', {
+          detail: this.savedDetail(saved, impact),
+          action: { label: 'Undo', run: () => void this.undo(saved, project) },
+        });
         this.reset();
+      } else {
+        this.toast.show('Expense Updated', 'success', { detail: `${saved.description} updated.` });
       }
+      this.submitted.set(false);
       this.saved.emit();
-      if (!another || !creating) {
-        this.closed.emit();
-      }
+      if (!another || !creating) this.closed.emit();
     } finally {
       this.submitting.set(false);
     }
+  }
+
+  private savedDetail(saved: ExpenseRead, impact: BudgetImpact | null): string {
+    const name = saved.category_id && this.budget.categoryNames().get(saved.category_id);
+    if (!name) return 'Uncategorised for now';
+    if (impact && saved.category_id === this.categoryId()) {
+      const category = this.leafCategories().find((c) => c.id === saved.category_id);
+      if (category && category.budgeted_amount > 0) {
+        const projected = category.spent_amount + saved.amount;
+        const left = category.budgeted_amount - projected;
+        return left < 0
+          ? `${name} now ${this.money(-left)} over`
+          : `${name} has ${this.money(left)} left`;
+      }
+    }
+    return `Added to ${name}`;
+  }
+
+  /** Undo uses the reversible archive, never a permanent delete. */
+  private async undo(expense: ExpenseRead, project: ProjectRead): Promise<void> {
+    try {
+      await this.expenses.archive(project.id, expense.id);
+    } catch {
+      this.toast.show(`Could not undo. ${expense.description} is still saved.`, 'error');
+      return;
+    }
+    if (this.expenses.lastSaved()?.id === expense.id) this.expenses.markSaved(null);
+    void this.budget.load(project.id, false, true);
+    this.toast.show('Expense Removed', 'success', {
+      detail: `${expense.description} was archived. Show Archived to restore it.`,
+    });
   }
 
   private reset(): void {
@@ -632,6 +849,7 @@ export class AddExpenseComponent {
     this.paidById.set('');
     this.costType.set('');
     this.spentOn.set(isoDay());
+    this.pickingDate.set(false);
     this.addingItem.set(false);
     this.addingVendor.set(false);
     this.newItemName.set('');
@@ -647,10 +865,12 @@ export class AddExpenseComponent {
     this.itemId.set('');
     this.lastPrice.set(null);
     this.suggestedCategoryId.set(null);
+    this.suggestedFrom.set(null);
     this.categoryExplicitlyCleared.set(false);
     this.outstandingDelivery.set(false);
     this.deliveryDescription.set('');
     this.deliveryExpected.set('');
-    this.selectedFile.set(null);
+    this.selectedFiles.set([]);
+    this.debouncedDescription.cancel();
   }
 }

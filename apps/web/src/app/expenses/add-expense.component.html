@@ -1,471 +1,610 @@
-<form class="entry" (submit)="onSubmit($event)">
-  <p class="t-small muted">Project: {{ project().name }}</p>
-
-  <div class="field">
-    <span class="t-micro">Category</span>
-    <app-chip-group
-      label="Category"
-      [chips]="categoryChips()"
-      [value]="categoryId()"
-      (valueChange)="pickCategory($event)"
-    />
-    @if (categoryNote()) {
-      <span class="t-small muted">{{ categoryNote() }}</span>
-    }
-  </div>
-
-  <label class="field">
-    <span class="t-micro">Description (required)</span>
-    <input
-      class="input-field"
-      type="text"
-      name="description"
-      autocomplete="off"
-      placeholder="Cement or blockwork labour"
-      [value]="description()"
-      (input)="description.set(value($event))"
-    />
-  </label>
-
-  <div class="field">
-    <span class="t-micro">Date</span>
-    <app-chip-group
-      label="Date"
-      [chips]="dateChips()"
-      [value]="spentOn()"
-      (valueChange)="spentOn.set($event)"
-    />
-    <input
-      class="input-field t-mono day"
-      type="date"
-      name="spent_on"
-      aria-label="Expense date"
-      [value]="spentOn()"
-      (input)="spentOn.set(value($event))"
-    />
-  </div>
-
-  <div class="field">
-    <span class="t-micro">Cost Type (Optional)</span>
-    <app-chip-group
-      label="Cost Type"
-      [chips]="costTypeChips"
-      [value]="costType()"
-      [clearable]="true"
-      (valueChange)="costType.set($event)"
-    />
-  </div>
-
-  <div class="field">
-    <span class="t-micro">Amount (required)</span>
-    @if (calculatedAmount() !== null) {
-      <span class="amount calculated">
-        <output class="amount-input t-mono" aria-label="Amount spent">
-          {{ money(calculatedAmount() ?? 0) }}
-        </output>
-      </span>
-    } @else {
-      <label class="amount">
-        <span class="amount-prefix t-mono">{{ symbol() }}</span>
-        <input
-          class="amount-input t-mono"
-          inputmode="decimal"
-          name="amount"
-          aria-label="Amount spent"
-          [value]="amount()"
-          (input)="amount.set(value($event))"
-        />
-      </label>
-      <app-money-hint
-        [value]="amount()"
-        [code]="project().currency_code"
-        [exponent]="project().currency_exponent"
-      />
-    }
-    <span class="t-small muted">{{ calculationNote() }}</span>
-  </div>
-
-  <div class="pair">
-    <label class="field">
-      <span class="t-micro">Quantity</span>
-      <input
-        class="input-field t-mono"
-        inputmode="decimal"
-        name="quantity"
-        placeholder="Number of units"
-        [value]="quantity()"
-        (input)="quantity.set(value($event))"
-      />
-    </label>
-    <label class="field">
-      <span class="t-micro">Unit Rate {{ symbol() }}</span>
-      <input
-        class="input-field t-mono"
-        inputmode="decimal"
-        name="unit_rate"
-        [value]="unitRate()"
-        (input)="unitRate.set(value($event))"
-      />
-      <app-money-hint
-        [value]="unitRate()"
-        [code]="project().currency_code"
-        [exponent]="project().currency_exponent"
-      />
-    </label>
-  </div>
-
-  @if (priceIncreaseWarning()) {
-    <p class="banner warn t-small">{{ priceIncreaseWarning() }}</p>
-  }
-
-  <div class="field">
-    <span class="t-micro">Item</span>
-    <app-chip-group
-      label="Item"
-      [chips]="itemChips()"
-      [value]="itemId()"
-      [serverFilter]="true"
-      [total]="items.choicesTotal()"
-      [hasMore]="items.choicesHasMore()"
-      [loading]="items.choicesLoading()"
-      (valueChange)="pickItem($event)"
-      (searchChange)="items.loadChoices($event)"
-      (loadMore)="items.loadMoreChoices()"
-    />
-
-    @if (addingItem()) {
-      <div class="inline-add">
-        <input
-          class="input-field"
-          type="text"
-          autocomplete="off"
-          placeholder="Item name"
-          aria-label="New item name"
-          [value]="newItemName()"
-          (input)="newItemName.set(value($event))"
-        />
-        <input
-          class="input-field"
-          type="text"
-          autocomplete="off"
-          placeholder="Unit"
-          aria-label="New item unit"
-          [value]="newItemUnit()"
-          (input)="newItemUnit.set(value($event))"
-        />
-        <app-button [disabled]="!newItemName().trim()" (pressed)="addItem()">
-          Save Item
-        </app-button>
-        <app-button variant="secondary" (pressed)="addingItem.set(false)">Cancel</app-button>
+<form class="entry" novalidate (submit)="onSubmit($event)">
+  <div class="body">
+    @if (chooseProject()) {
+      <div class="field project-field">
+        <label for="expense-project">Project</label>
+        @if (projectChips().length) {
+          <select
+            id="expense-project"
+            class="in"
+            name="project"
+            [value]="chosenProjectId()"
+            [attr.aria-invalid]="projectError() ? true : null"
+            [attr.aria-describedby]="projectError() ? 'expense-project-error' : null"
+            (change)="pickProject(value($event))"
+          >
+            @if (!chosenProjectId()) {
+              <option value="" disabled>Choose a project</option>
+            }
+            @for (choice of projectChips(); track choice.value) {
+              <option [value]="choice.value" [selected]="choice.value === chosenProjectId()">
+                {{ choice.label }}
+              </option>
+            }
+          </select>
+        } @else if (projects.choicesLoading()) {
+          <p class="t-small muted">Loading projects…</p>
+        } @else {
+          <p class="t-small muted">Create a project before recording an expense.</p>
+        }
+        @if (projectError()) {
+          <span id="expense-project-error" class="field-error">{{ projectError() }}</span>
+        }
       </div>
-      <span class="t-small muted">
-        Use a unit such as bag, sheet or metre. Expenses assigned to this item build its price
-        history.
-      </span>
-    } @else {
-      <button type="button" class="disclose t-mono" (click)="addingItem.set(true)">
-        + New Item
-      </button>
     }
 
-    @if (lastPrice(); as last) {
-      <div class="last-price">
-        <span class="t-micro">Last Price Paid</span>
-        <span class="last-price-figure t-mono">{{ money(last.unit_rate) }}</span>
-        <span class="t-small muted">{{ lastPriceWhere() }}</span>
-      </div>
-    } @else if (itemId()) {
-      <span class="t-small muted">
-        No expenses yet in {{ project().currency_code }}. This expense is the first entry in its
-        price history.
-      </span>
-    }
-  </div>
-
-  <div class="field">
-    <span class="t-micro">Vendor</span>
-    <app-chip-group
-      label="Vendor"
-      [chips]="vendorChips()"
-      [value]="vendorId()"
-      [serverFilter]="true"
-      [total]="vendors.choicesTotal()"
-      [hasMore]="vendors.choicesHasMore()"
-      [loading]="vendors.choicesLoading()"
-      (valueChange)="vendorId.set($event)"
-      (searchChange)="vendors.loadChoices($event)"
-      (loadMore)="vendors.loadMoreChoices()"
-    />
-
-    @if (addingVendor()) {
-      <div class="inline-add">
-        <input
-          class="input-field"
-          type="text"
-          autocomplete="off"
-          placeholder="Vendor name"
-          aria-label="New vendor name"
-          [value]="newVendorName()"
-          (input)="newVendorName.set(value($event))"
-        />
-        <app-button [disabled]="!newVendorName().trim()" (pressed)="addVendor()"
-          >Save Vendor</app-button
-        >
-        <app-button variant="secondary" (pressed)="addingVendor.set(false)">Cancel</app-button>
-      </div>
-      <span class="t-small muted"> You can enter trade and phone number later. </span>
-    } @else {
-      <button type="button" class="disclose t-mono" (click)="addingVendor.set(true)">
-        + New Vendor
-      </button>
-    }
-  </div>
-
-  @if (agreementChips().length > 1) {
-    <div class="field">
-      <span class="t-micro">Agreement</span>
-      <app-chip-group
-        label="Agreement"
-        [chips]="agreementChips()"
-        [value]="agreementId()"
-        [total]="agreements.agreementTotal()"
-        [hasMore]="agreements.hasMore()"
-        (valueChange)="agreementId.set($event)"
-        (loadMore)="agreements.loadMore(project().id)"
-      />
-      @if (agreementNote()) {
-        <span class="t-small muted">{{ agreementNote() }}</span>
+    <div class="field amount-field">
+      <label for="expense-amount">Amount</label>
+      @if (calculatedAmount() !== null) {
+        <span class="amount calculated">
+          <output id="expense-amount" class="amount-input num" aria-label="Amount spent">
+            {{ money(calculatedAmount() ?? 0) }}
+          </output>
+        </span>
+        <span class="t-small muted">{{ calculationNote() }}</span>
+      } @else {
+        <span class="amount" [class.invalid]="amountError()">
+          <span class="amount-prefix" aria-hidden="true">{{ symbol() }}</span>
+          <input
+            id="expense-amount"
+            class="amount-input num"
+            inputmode="decimal"
+            name="amount"
+            autocomplete="off"
+            placeholder="0"
+            data-autofocus
+            aria-label="Amount spent"
+            [value]="amount()"
+            [attr.aria-invalid]="amountError() ? true : null"
+            [attr.aria-describedby]="amountError() ? 'expense-amount-error' : null"
+            (input)="amount.set(value($event))"
+          />
+        </span>
+        @if (amountError()) {
+          <span id="expense-amount-error" class="field-error">{{ amountError() }}</span>
+        } @else if (amount() && current(); as p) {
+          <app-money-hint
+            [value]="amount()"
+            [code]="p.currency_code"
+            [exponent]="p.currency_exponent"
+          />
+        }
       }
     </div>
-  }
 
-  <div class="field">
-    <span class="t-micro">Paid By</span>
-    <app-chip-group
-      label="Paid By"
-      [chips]="payerChips()"
-      [value]="paidById()"
-      [serverFilter]="true"
-      [total]="people.choicesTotal()"
-      [hasMore]="people.choicesHasMore()"
-      [loading]="people.choicesLoading()"
-      (valueChange)="paidById.set($event)"
-      (searchChange)="people.loadChoices($event)"
-      (loadMore)="people.loadMoreChoices()"
-    />
-    @if (payerNote()) {
-      <span class="t-small muted">{{ payerNote() }}</span>
-    }
-  </div>
+    <div class="field">
+      <label for="expense-description">Description</label>
+      <input
+        id="expense-description"
+        class="in"
+        type="text"
+        name="description"
+        autocomplete="off"
+        placeholder="Cement, blockwork labour, sand…"
+        [value]="description()"
+        [attr.aria-invalid]="descriptionError() ? true : null"
+        [attr.aria-describedby]="descriptionError() ? 'expense-description-error' : null"
+        (input)="onDescription($event)"
+      />
+      @if (descriptionError()) {
+        <span id="expense-description-error" class="field-error">{{ descriptionError() }}</span>
+      }
+    </div>
 
-  <label class="field">
-    <span class="t-micro">Notes</span>
-    <input
-      class="input-field"
-      type="text"
-      name="notes"
-      autocomplete="off"
-      placeholder="Optional notes"
-      [value]="notes()"
-      (input)="notes.set(value($event))"
-    />
-  </label>
+    <div class="field">
+      <span id="expense-category">Category</span>
+      @if (categoryPicker()) {
+        <app-option-picker
+          label="Category"
+          [options]="categoryChips()"
+          [value]="categoryId()"
+          (valueChange)="pickCategory($event)"
+        />
+      } @else {
+        <div class="pills" role="group" aria-labelledby="expense-category">
+          @for (chip of categoryChips(); track chip.value) {
+            <button
+              type="button"
+              class="chip solid pill"
+              [attr.aria-pressed]="chip.value === categoryId()"
+              (click)="pickCategory(chip.value)"
+            >
+              {{ chip.label }}
+            </button>
+          }
+        </div>
+      }
+      @if (categoryNote()) {
+        <span class="t-small muted">{{ categoryNote() }}</span>
+      }
+      <div aria-live="polite">
+        @if (impact(); as effect) {
+          @if (effect.tone === 'danger' || effect.tone === 'warn') {
+            <p
+              class="banner impact"
+              [class.danger]="effect.tone === 'danger'"
+              [class.warn]="effect.tone === 'warn'"
+            >
+              <strong>{{ effect.title }}</strong>
+              {{ effect.detail }}
+            </p>
+          } @else {
+            <p class="t-small muted">{{ effect.detail }}</p>
+          }
+        }
+      </div>
+    </div>
 
-  @if (!isEditing()) {
-    <div class="delivery" [class.selected]="outstandingDelivery()">
+    <div class="pair">
+      <div class="field">
+        <label for="expense-date">Date</label>
+        <div class="date-chips" role="group" aria-label="Date">
+          @for (chip of dateChips(); track chip.value) {
+            <button
+              type="button"
+              class="chip solid"
+              [attr.aria-pressed]="!pickingDate() && chip.value === spentOn()"
+              (click)="pickingDate.set(false); spentOn.set(chip.value)"
+            >
+              {{ chip.label }}
+            </button>
+          }
+          <button
+            type="button"
+            class="chip solid"
+            [attr.aria-pressed]="pickingDate()"
+            (click)="pickingDate.set(true)"
+          >
+            Pick a Date
+          </button>
+        </div>
+        <input
+          id="expense-date"
+          class="in num date-input"
+          [class.picking]="pickingDate()"
+          type="date"
+          name="spent_on"
+          [value]="spentOn()"
+          (input)="spentOn.set(value($event))"
+        />
+      </div>
+
+      <div class="field vendor-field" [class.shown]="moreOpen()">
+        <span>Vendor</span>
+        <app-option-picker
+          label="Vendor"
+          [options]="vendorChips()"
+          [value]="vendorId()"
+          [serverFilter]="true"
+          [total]="vendors.choicesTotal()"
+          [hasMore]="vendors.choicesHasMore()"
+          [loading]="vendors.choicesLoading()"
+          (valueChange)="vendorId.set($event)"
+          (searchChange)="vendors.loadChoices($event)"
+          (loadMore)="vendors.loadMoreChoices()"
+        />
+        @if (addingVendor()) {
+          <div class="inline-add">
+            <input
+              class="in"
+              type="text"
+              autocomplete="off"
+              placeholder="Vendor name"
+              aria-label="New vendor name"
+              [value]="newVendorName()"
+              (input)="newVendorName.set(value($event))"
+            />
+            <span class="inline-actions">
+              <app-button size="small" variant="secondary" (pressed)="addingVendor.set(false)">
+                Cancel
+              </app-button>
+              <app-button size="small" [disabled]="!newVendorName().trim()" (pressed)="addVendor()">
+                Save Vendor
+              </app-button>
+            </span>
+          </div>
+          <span class="t-small muted">You can enter trade and phone number later.</span>
+        } @else {
+          <button type="button" class="link add-link" (click)="addingVendor.set(true)">
+            <app-icon name="plus" [size]="14" /> New Vendor
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="extras" [class.open]="moreOpen()">
       <button
         type="button"
-        class="delivery-toggle"
-        [attr.aria-pressed]="outstandingDelivery()"
-        (click)="toggleOutstandingDelivery()"
+        class="more-toggle"
+        aria-controls="expense-more"
+        [attr.aria-expanded]="moreOpen()"
+        (click)="moreOpen.set(!moreOpen())"
       >
-        <span class="delivery-box" [class.checked]="outstandingDelivery()"></span>
-        <span class="delivery-label">Outstanding Delivery</span>
+        <app-icon [name]="moreOpen() ? 'chevron-down' : 'chevron-right'" [size]="16" />
+        <span class="more-title">More Details</span>
+        <span class="more-hint">· Quantity, Unit Rate, Item, Paid By</span>
+        <span class="more-hint phone">Vendor, Quantity…</span>
       </button>
 
-      @if (outstandingDelivery()) {
-        <div class="delivery-fields">
-          <label class="field">
-            <span class="t-micro">Description</span>
-            <input
-              class="input-field"
-              type="text"
-              name="delivery-description"
-              maxlength="255"
-              placeholder="17 bags of cement"
-              [value]="deliveryDescription()"
-              (input)="deliveryDescription.set(value($event))"
-            />
-          </label>
-          <label class="field">
-            <span class="t-micro">Expected</span>
-            <input
-              class="input-field"
-              type="date"
-              name="delivery-expected"
-              [value]="deliveryExpected()"
-              (input)="deliveryExpected.set(value($event))"
-            />
-          </label>
-        </div>
-        <p class="t-small muted">
-          Paid for but not yet received. This amount is included in Spent.
-        </p>
-      }
-    </div>
-  }
-
-  <div class="receipt">
-    @if (isEditing()) {
-      <div class="receipt-bar">
-        <app-toggle
-          [checked]="showArchivedAttachments()"
-          (toggled)="setShowArchivedAttachments($event)"
-        >
-          {{ showArchivedAttachments() ? 'Hide archived' : 'Show archived' }}
-        </app-toggle>
-      </div>
-      @for (file of expenseAttachments(); track file.id) {
-        <div class="receipt-attached" [class.archived]="file.archived_at">
-          <a class="receipt-thumb" [href]="fileUrl(file)" target="_blank" rel="noopener">
-            @if (isImage(file)) {
-              <img [src]="fileUrl(file)" [alt]="file.filename" />
-            } @else {
-              <span class="t-mono thumb-kind">PDF</span>
-            }
-          </a>
-          <span class="receipt-text">
-            <a class="t-body" [href]="fileUrl(file)" target="_blank" rel="noopener">{{
-              file.filename
-            }}</a>
-            <span class="t-small muted">
-              {{ fileNote(file) }}
-              @if (file.archived_at) {
-                &middot; archived
-              }
-            </span>
-            @if (file.archived_at) {
-              @if (pendingDeleteAttachment() === file.id) {
-                <span class="confirm-inline">
-                  <input
-                    appDeleteConfirm
-                    class="input-field delete-input"
-                    [value]="deleteAttachmentText()"
-                    (input)="deleteAttachmentText.set(value($event))"
-                  />
-                  <button
-                    type="button"
-                    class="receipt-action t-mono"
-                    [disabled]="!canConfirmDeleteAttachment()"
-                    (click)="deleteAttachmentPermanently(file)"
-                  >
-                    Delete
-                  </button>
-                  <button
-                    type="button"
-                    class="receipt-action t-mono"
-                    (click)="cancelDeleteAttachment()"
-                  >
-                    Cancel
-                  </button>
-                </span>
-              } @else {
-                <span class="receipt-actions">
-                  <button
-                    type="button"
-                    class="receipt-action t-mono"
-                    (click)="restoreAttachment(file)"
-                  >
-                    Restore
-                  </button>
-                  <button
-                    type="button"
-                    class="receipt-action t-mono"
-                    (click)="requestDeleteAttachment(file.id)"
-                  >
-                    Delete
-                  </button>
-                </span>
-              }
-            } @else {
-              <app-archive-confirm
-                text="Archive Attachment"
-                (confirmed)="archiveAttachment(file)"
+      @if (moreOpen()) {
+        <div class="more" id="expense-more">
+          <div class="pair">
+            <label class="field">
+              Quantity
+              <input
+                class="in num"
+                inputmode="decimal"
+                name="quantity"
+                placeholder="Number of units"
+                [value]="quantity()"
+                (input)="quantity.set(value($event))"
               />
+            </label>
+            <label class="field">
+              Unit Rate
+              <input
+                class="in num"
+                inputmode="decimal"
+                name="unit_rate"
+                [placeholder]="symbol()"
+                [value]="unitRate()"
+                (input)="unitRate.set(value($event))"
+              />
+              @if (current(); as p) {
+                <app-money-hint
+                  [value]="unitRate()"
+                  [code]="p.currency_code"
+                  [exponent]="p.currency_exponent"
+                />
+              }
+            </label>
+          </div>
+          <span class="t-small muted">{{ calculationNote() }}</span>
+          @if (priceIncreaseWarning()) {
+            <p class="banner warn">{{ priceIncreaseWarning() }}</p>
+          }
+
+          <div class="field">
+            <span>Item</span>
+            <app-option-picker
+              label="Item"
+              [options]="itemChips()"
+              [value]="itemId()"
+              [serverFilter]="true"
+              [total]="items.choicesTotal()"
+              [hasMore]="items.choicesHasMore()"
+              [loading]="items.choicesLoading()"
+              (valueChange)="pickItem($event)"
+              (searchChange)="items.loadChoices($event)"
+              (loadMore)="items.loadMoreChoices()"
+            />
+            @if (addingItem()) {
+              <div class="inline-add">
+                <input
+                  class="in"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Item name"
+                  aria-label="New item name"
+                  [value]="newItemName()"
+                  (input)="newItemName.set(value($event))"
+                />
+                <input
+                  class="in"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Unit"
+                  aria-label="New item unit"
+                  [value]="newItemUnit()"
+                  (input)="newItemUnit.set(value($event))"
+                />
+                <span class="inline-actions">
+                  <app-button size="small" variant="secondary" (pressed)="addingItem.set(false)">
+                    Cancel
+                  </app-button>
+                  <app-button size="small" [disabled]="!newItemName().trim()" (pressed)="addItem()">
+                    Save Item
+                  </app-button>
+                </span>
+              </div>
+              <span class="t-small muted">
+                Use a unit such as bag, sheet or metre. Expenses assigned to this item build its
+                price history.
+              </span>
+            } @else {
+              <button type="button" class="link add-link" (click)="addingItem.set(true)">
+                <app-icon name="plus" [size]="14" /> New Item
+              </button>
             }
-          </span>
+            @if (lastPrice(); as last) {
+              <div class="last-price">
+                <span class="t-micro">Last Price Paid</span>
+                <span class="num last-price-figure">{{ money(last.unit_rate) }}</span>
+                <span class="t-small muted">{{ lastPriceWhere() }}</span>
+              </div>
+            } @else if (itemId()) {
+              <span class="t-small muted">
+                No expenses yet in {{ current()?.currency_code }}. This expense is the first entry
+                in its price history.
+              </span>
+            }
+          </div>
+
+          <div class="field">
+            <span>Paid By</span>
+            <app-option-picker
+              label="Paid By"
+              [options]="payerChips()"
+              [value]="paidById()"
+              [serverFilter]="true"
+              [total]="people.choicesTotal()"
+              [hasMore]="people.choicesHasMore()"
+              [loading]="people.choicesLoading()"
+              (valueChange)="paidById.set($event)"
+              (searchChange)="people.loadChoices($event)"
+              (loadMore)="people.loadMoreChoices()"
+            />
+            @if (payerNote()) {
+              <span class="t-small muted">{{ payerNote() }}</span>
+            }
+          </div>
+
+          <div class="field">
+            <span id="expense-cost-type">Cost Type</span>
+            <div class="pills" role="group" aria-labelledby="expense-cost-type">
+              @for (chip of costTypeChips; track chip.value) {
+                <button
+                  type="button"
+                  class="chip solid"
+                  [attr.aria-pressed]="chip.value === costType()"
+                  (click)="costType.set(chip.value === costType() ? '' : chip.value)"
+                >
+                  {{ chip.label }}
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (agreementChips().length > 1) {
+            <div class="field">
+              <span>Agreement</span>
+              <app-chip-group
+                label="Agreement"
+                [chips]="agreementChips()"
+                [value]="agreementId()"
+                [total]="agreements.agreementTotal()"
+                [hasMore]="agreements.hasMore()"
+                (valueChange)="agreementId.set($event)"
+                (loadMore)="current() && agreements.loadMore(current()!.id)"
+              />
+              @if (agreementNote()) {
+                <span class="t-small muted">{{ agreementNote() }}</span>
+              }
+            </div>
+          }
+
+          <label class="field">
+            Notes
+            <input
+              class="in"
+              type="text"
+              name="notes"
+              autocomplete="off"
+              placeholder="Optional notes"
+              [value]="notes()"
+              (input)="notes.set(value($event))"
+            />
+          </label>
+
+          @if (!isEditing()) {
+            <div class="delivery">
+              <app-toggle
+                [checked]="outstandingDelivery()"
+                (toggled)="outstandingDelivery.set($event)"
+              >
+                Delivery Still to Come
+              </app-toggle>
+              @if (outstandingDelivery()) {
+                <div class="pair">
+                  <label class="field">
+                    What Is Still to Come
+                    <input
+                      class="in"
+                      type="text"
+                      name="delivery-description"
+                      maxlength="255"
+                      placeholder="17 bags of cement"
+                      [value]="deliveryDescription()"
+                      (input)="deliveryDescription.set(value($event))"
+                    />
+                  </label>
+                  <label class="field">
+                    Expected
+                    <input
+                      class="in num"
+                      type="date"
+                      name="delivery-expected"
+                      [value]="deliveryExpected()"
+                      (input)="deliveryExpected.set(value($event))"
+                    />
+                  </label>
+                </div>
+                <p class="t-small muted">
+                  Paid for but not yet received. This amount is included in Spent.
+                </p>
+              }
+            </div>
+          }
         </div>
       }
-      @if (lastArchived(); as archived) {
-        <p class="t-small muted">
-          {{ archived.filename }} was archived.
-          <button type="button" class="receipt-action t-mono" (click)="restoreLastArchived()">
-            Restore
-          </button>
-        </p>
-      }
-      <button type="button" class="receipt-empty" (click)="openFilePicker()">
-        <span class="t-mono receipt-add">
-          {{ expenseAttachments().length ? 'Attach More Files' : 'Attach Images or PDFs' }}
+
+      <button
+        type="button"
+        class="dropzone"
+        [class.over]="dragging()"
+        (click)="openFilePicker()"
+        (dragover)="$event.preventDefault(); dragging.set(true)"
+        (dragleave)="dragging.set(false)"
+        (drop)="onDrop($event)"
+      >
+        <app-icon name="upload" [size]="20" class="desk" />
+        <app-icon name="camera" [size]="18" class="phone" />
+        <span class="desk">
+          {{
+            isEditing() && expenseAttachments().length
+              ? 'Attach More Files'
+              : 'Add Receipt Photos or PDFs'
+          }}
         </span>
+        <span class="phone">Receipt</span>
       </button>
-    } @else {
-      <button type="button" class="receipt-tile" (click)="openFilePicker()">
-        <span class="receipt-thumb blank"></span>
-        <span class="receipt-text">
-          <span class="t-body">Attachment</span>
-          <span class="t-small muted">{{ fileLabel() }}</span>
-        </span>
-        @if (selectedFile()) {
-          <span class="receipt-chip t-mono">Selected</span>
-        }
-      </button>
-    }
+    </div>
 
     <input
       #fileInput
       type="file"
-      class="offscreen"
+      class="visually-hidden"
+      tabindex="-1"
+      aria-hidden="true"
       accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
-      [multiple]="isEditing()"
+      multiple
       (change)="onFileSelected($event)"
     />
-  </div>
 
-  @if (changeTarget(); as target) {
-    <div class="change-history">
-      <span class="t-micro">Change History</span>
-      <app-change-history [target]="target" [exponent]="project().currency_exponent" />
-    </div>
-  }
+    @if (selectedFiles().length) {
+      <ul class="files" aria-label="Files to attach">
+        @for (file of selectedFiles(); track $index) {
+          <li class="file">
+            <app-icon name="file" />
+            <span class="file-name">{{ selectedNote(file) }}</span>
+            <button
+              type="button"
+              class="link-action"
+              [attr.aria-label]="'Remove ' + file.name"
+              (click)="removeSelected(file)"
+            >
+              Remove
+            </button>
+          </li>
+        }
+      </ul>
+    }
 
-  @if (saveError()) {
-    <p class="banner warn t-small" role="alert">{{ saveError() }}</p>
-  }
+    @if (isEditing()) {
+      <div class="receipts">
+        <div class="receipts-head">
+          <span class="t-micro">Attachments</span>
+          <app-toggle
+            [checked]="showArchivedAttachments()"
+            (toggled)="setShowArchivedAttachments($event)"
+          >
+            Show Archived
+          </app-toggle>
+        </div>
+        @for (file of expenseAttachments(); track file.id) {
+          <div class="receipt-attached" [class.archived]="file.archived_at">
+            <a class="receipt-thumb" [href]="fileUrl(file)" target="_blank" rel="noopener">
+              @if (isImage(file)) {
+                <img [src]="fileUrl(file)" [alt]="file.filename" />
+              } @else {
+                <span class="thumb-kind">PDF</span>
+              }
+            </a>
+            <span class="receipt-text">
+              <a [href]="fileUrl(file)" target="_blank" rel="noopener">{{ file.filename }}</a>
+              <span class="t-small muted">
+                {{ fileNote(file) }}
+                @if (file.archived_at) {
+                  &middot; archived
+                }
+              </span>
+              @if (file.archived_at) {
+                @if (pendingDeleteAttachment() === file.id) {
+                  <span class="confirm-inline">
+                    <input
+                      appDeleteConfirm
+                      class="in delete-input"
+                      [value]="deleteAttachmentText()"
+                      (input)="deleteAttachmentText.set(value($event))"
+                    />
+                    <button type="button" class="link-action" (click)="cancelDeleteAttachment()">
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-danger sm"
+                      [disabled]="!canConfirmDeleteAttachment()"
+                      (click)="deleteAttachmentPermanently(file)"
+                    >
+                      Delete
+                    </button>
+                  </span>
+                } @else {
+                  <span class="receipt-actions">
+                    <button type="button" class="link-action" (click)="restoreAttachment(file)">
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      class="link-action"
+                      (click)="requestDeleteAttachment(file.id)"
+                    >
+                      Delete
+                    </button>
+                  </span>
+                }
+              } @else {
+                <span class="receipt-actions">
+                  <button type="button" class="link-action" (click)="archiveAttachment(file)">
+                    Archive Attachment
+                  </button>
+                </span>
+              }
+            </span>
+          </div>
+        } @empty {
+          <p class="t-small muted">No attachments yet.</p>
+        }
+        @if (lastArchived(); as archived) {
+          <p class="t-small muted">
+            {{ archived.filename }} was archived.
+            <button type="button" class="link" (click)="restoreLastArchived()">Restore</button>
+          </p>
+        }
+      </div>
+    }
 
-  <div class="actions">
-    <app-button
-      type="submit"
-      size="large"
-      [disabled]="!canSave() || submitting()"
-      [loading]="submitting()"
-    >
-      {{ saveError() ? 'Retry Save' : isEditing() ? 'Save Changes' : 'Save Expense' }}
-    </app-button>
-    @if (!isEditing()) {
-      <app-button
-        variant="secondary"
-        size="large"
-        [disabled]="!canSave() || submitting()"
-        [loading]="submitting()"
-        (pressed)="save(true)"
-      >
-        Save and Create Another
-      </app-button>
+    @if (changeTarget(); as target) {
+      <div class="change-history">
+        <span class="t-micro">Change History</span>
+        <app-change-history [target]="target" [exponent]="current()?.currency_exponent ?? 2" />
+      </div>
+    }
+
+    @if (saveError()) {
+      <p class="banner warn" role="alert">{{ saveError() }}</p>
     }
   </div>
 
-  @if (saveHint()) {
-    <p class="t-small muted">{{ saveHint() }}</p>
-  }
+  <div class="footer">
+    @if (!isEditing()) {
+      <button
+        type="button"
+        class="btn2 another"
+        [disabled]="submitting()"
+        [attr.aria-busy]="submitting() ? 'true' : null"
+        (click)="save(true)"
+      >
+        Save and Add Another
+      </button>
+    }
+    <button
+      type="submit"
+      class="btn primary"
+      [disabled]="submitting()"
+      [attr.aria-busy]="submitting() ? 'true' : null"
+    >
+      {{ saveError() ? 'Retry Save' : isEditing() ? 'Save Changes' : 'Save Expense' }}
+    </button>
+  </div>
 </form>

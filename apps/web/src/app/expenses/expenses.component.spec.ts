@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { ExpenseRead, ProjectRead, CategoryRead } from '@setout/api-client';
@@ -6,6 +7,8 @@ import { ToastService } from '../toast.service';
 import { ItemService } from '../items/item.service';
 import { PersonService } from '../people/person.service';
 import { VendorService } from '../vendors/vendor.service';
+import { AgreementService } from '../agreements/agreement.service';
+import { DeliveryService } from '../deliveries/delivery.service';
 import { ExpenseService, UNCATEGORISED, type ExpenseFilters } from './expense.service';
 import { ExpensesComponent } from './expenses.component';
 
@@ -54,6 +57,8 @@ function category(id: string, name: string, isGroup = false): CategoryRead {
   };
 }
 
+const categoryVersion = signal(0);
+
 describe('ExpensesComponent', () => {
   const project: ProjectRead = {
     id: 'p1',
@@ -80,6 +85,10 @@ describe('ExpensesComponent', () => {
   let toasts: { message: string; type: string }[];
   let assignResult: number | null;
   let includeArchivedRequests: boolean[];
+  let monthLoads: string[];
+  let archiveCalls: string[];
+  let restoreCalls: string[];
+  let toastOptions: { action?: { label: string; run: () => void } }[];
 
   function renderFixture(filters: ExpenseFilters = {}) {
     expenses = [expense('e1'), expense('e2', { description: 'Sand' })];
@@ -91,12 +100,38 @@ describe('ExpensesComponent', () => {
     toasts = [];
     assignResult = 2;
     includeArchivedRequests = [];
+    monthLoads = [];
+    archiveCalls = [];
+    restoreCalls = [];
+    toastOptions = [];
 
     const expenseService = {
       expenses: () => expenses,
       status: () => 'ready',
       categoryStatus: () => 'ready',
       total: () => expenses.length,
+      totalAmount: () => 20_000_00,
+      months: () => ({
+        project_id: 'p1',
+        currency_code: 'NGN',
+        currency_exponent: 2,
+        highest_month: '2026-08',
+        total_amount: 30_000_00,
+        months: [
+          { month: '2026-06', amount: 10_000_00, expense_count: 1, categories: [] },
+          { month: '2026-07', amount: 10_000_00, expense_count: 1, categories: [] },
+          { month: '2026-08', amount: 20_000_00, expense_count: 2, categories: [] },
+        ],
+      }),
+      monthsStatus: () => 'ready',
+      loadMonths: async () => undefined,
+      monthGroup: (_p: string, month: string) =>
+        month === '2026-08' ? { rows: expenses, total: 2, amount: 20_000_00, page: 1 } : undefined,
+      monthGroupStatus: () => 'ready',
+      resetMonthGroups: () => undefined,
+      loadMonthGroup: async (_p: string, month: string) => void monthLoads.push(month),
+      lastSaved: () => null,
+      markSaved: () => undefined,
       page: () => 1,
       categoryPage: (_p: string, id: string) =>
         id === UNCATEGORISED
@@ -136,19 +171,20 @@ describe('ExpensesComponent', () => {
         assigned = { projectId, body };
         return assignResult;
       },
-      archive: async () => undefined,
-      restore: async () => undefined,
+      archive: async (_p: string, id: string) => void archiveCalls.push(id),
+      restore: async (_p: string, id: string) => void restoreCalls.push(id),
       delete: async () => undefined,
     };
 
     const budgetService = {
-      categories: () => categories,
+      categories: () => (categoryVersion(), categories),
+      categoryNames: () => (categoryVersion(), new Map(categories.map((c) => [c.id, c.name]))),
       status: () => 'ready',
       load: async () => undefined,
     };
 
     const choices = {
-      choices: () => [],
+      choices: () => [{ id: 'n1', name: 'Ngozi Okafor' }],
       choicesTotal: () => 0,
       choicesHasMore: () => false,
       choicesLoading: () => false,
@@ -167,8 +203,29 @@ describe('ExpensesComponent', () => {
         { provide: PersonService, useValue: choices },
         { provide: ItemService, useValue: choices },
         {
+          provide: AgreementService,
+          useValue: {
+            agreements: () => [],
+            load: async () => undefined,
+            advances: () => [{ project_id: 'p1', person_id: 'n1', archived_at: null }],
+            loadAdvances: async () => undefined,
+          },
+        },
+        {
+          provide: DeliveryService,
+          useValue: {
+            outstanding: () => ({ rows: [], total: 0, outstandingAmount: 0 }),
+            loadOutstanding: async () => undefined,
+          },
+        },
+        {
           provide: ToastService,
-          useValue: { show: (message: string, type = 'success') => toasts.push({ message, type }) },
+          useValue: {
+            show: (message: string, type = 'success', options = {}) => {
+              toasts.push({ message, type });
+              toastOptions.push(options);
+            },
+          },
         },
       ],
     });
@@ -193,10 +250,10 @@ describe('ExpensesComponent', () => {
     const component = render();
     component.startAssigning();
 
-    await component.setIncludeArchived(true);
+    component.setIncludeArchived(true);
+    TestBed.tick();
 
     expect(component.includeArchived()).toBe(true);
-    expect(component.archivedLabel()).toBe('Hide archived');
     expect(includeArchivedRequests).toContain(true);
     // Bulk assignment applies only to active rows, so it closes when archived rows are shown.
     expect(component.assigning()).toBe(false);
@@ -286,6 +343,7 @@ describe('ExpensesComponent', () => {
   it('offers only leaf categories in the bulk assignment picker', () => {
     const component = render();
     categories = [category('s1', 'Structure', true), category('s2', 'Blockwork')];
+    categoryVersion.update((v) => v + 1);
 
     expect(component.assignableCategories().map((s) => s.id)).toEqual(['s2']);
   });
@@ -314,5 +372,82 @@ describe('ExpensesComponent', () => {
     component.bulkCategoryId.set('s1');
     await component.assignSelected();
     expect(loaded.length).toBe(callsBeforeAssign);
+  });
+
+  it('groups expenses by month, newest first, and collapses older months', () => {
+    const fixture = renderFixture();
+    const component = fixture.componentInstance;
+
+    const months = component.months();
+    expect(months.map((m) => m.month)).toEqual(['2026-08', '2026-07', '2026-06']);
+    expect(months.map((m) => m.open)).toEqual([true, true, false]);
+    expect(component.monthLine(months[0])).toBe('2 expenses · ₦20,000');
+    expect(monthLoads).toContain('2026-07');
+    expect(monthLoads).not.toContain('2026-06');
+
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('August 2026');
+    expect(text).toContain('Show');
+    const list = (fixture.nativeElement as HTMLElement).querySelector('.expenses');
+    expect(list?.textContent).not.toContain('New Expense');
+  });
+
+  it('loads a collapsed month when it is shown', () => {
+    const component = render();
+    component.setMonthOpen(component.months()[2], true);
+    TestBed.tick();
+
+    expect(monthLoads).toContain('2026-06');
+  });
+
+  it('flags uncategorised rows with Choose Category', () => {
+    const fixture = renderFixture();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelectorAll('tr.flag').length).toBe(2);
+    expect(element.textContent).toContain('Choose Category');
+  });
+
+  it('archives without confirmation and restores on Undo', async () => {
+    const component = render();
+
+    await component.archive(expense('e1'));
+
+    expect(archiveCalls).toEqual(['e1']);
+    expect(toasts.at(-1)?.message).toBe('Expense Archived');
+    const undo = toastOptions.at(-1)?.action;
+    expect(undo?.label).toBe('Undo');
+    undo?.run();
+    await Promise.resolve();
+    expect(restoreCalls).toEqual(['e1']);
+  });
+
+  it('writes the row detail line the way the list reads it', () => {
+    const component = render();
+
+    expect(component.detailLine(expense('e3', { paid_by_id: 'n1', cost_type: 'fixed' }))).toBe(
+      'Paid by Ngozi Okafor from advance · Fixed · no receipt',
+    );
+    expect(
+      component.detailLine(
+        expense('e4', { category_id: 's1', quantity: '12', unit_rate: 9_500_00 }),
+      ),
+    ).toBe('12 × ₦9,500');
+    expect(component.detailLine(expense('e5', { category_id: 's1' }))).toBe('Material');
+  });
+
+  it('says today for an expense saved with today as its date', () => {
+    const component = render();
+    const now = new Date();
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    expect(component.savedDay(today)).toBe('today');
+    expect(component.savedDay('2020-08-01')).toBe('1 Aug');
   });
 });

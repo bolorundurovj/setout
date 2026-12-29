@@ -1,4 +1,3 @@
-import { ArchiveConfirmComponent } from '../ui/archive-confirm.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,13 +12,14 @@ import {
 import { AttachmentRead } from '@setout/api-client';
 import { ToastService } from '../toast.service';
 import { DeleteConfirmDirective, isDeleteConfirmed } from '../ui/delete-confirm.directive';
+import { IconComponent } from '../ui/icon.component';
 import { ToggleComponent } from '../ui/toggle.component';
 import { AttachmentParent, AttachmentService } from './attachment.service';
 
 @Component({
   selector: 'app-attachments',
   standalone: true,
-  imports: [ArchiveConfirmComponent, DeleteConfirmDirective, ToggleComponent],
+  imports: [DeleteConfirmDirective, IconComponent, ToggleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './attachments.component.html',
   styleUrl: './attachments.component.scss',
@@ -54,6 +54,7 @@ export class AttachmentsComponent {
     }
   });
   readonly lastArchived = signal<AttachmentRead | null>(null);
+  readonly dragging = signal(false);
 
   constructor() {
     effect(() => {
@@ -66,7 +67,7 @@ export class AttachmentsComponent {
   }
 
   archivedLabel(): string {
-    return this.includeArchived() ? 'Hide archived' : 'Show archived';
+    return 'Show Archived';
   }
 
   setIncludeArchived(on: boolean): void {
@@ -96,23 +97,40 @@ export class AttachmentsComponent {
 
   async onFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0] ?? null;
-    if (!file) {
-      return;
-    }
+    const files = Array.from(input.files ?? []);
     input.value = '';
-    const added = await this.attachments.add(this.parent(), file);
-    if (!added) {
-      this.toast.show(this.attachments.error() ?? 'Could not attach that file.', 'error');
-      return;
+    await this.attach(files);
+  }
+
+  onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragging.set(false);
+    void this.attach(Array.from(event.dataTransfer?.files ?? []));
+  }
+
+  private async attach(files: File[]): Promise<void> {
+    const attached: string[] = [];
+    for (const file of files) {
+      const added = await this.attachments.add(this.parent(), file);
+      if (!added) {
+        this.toast.show(this.attachments.error() ?? `Could not attach ${file.name}.`, 'error');
+        continue;
+      }
+      attached.push(added.filename);
     }
-    this.toast.show(`${added.filename} attached.`);
+    if (attached.length === 1) {
+      this.toast.show(`${attached[0]} attached.`);
+    } else if (attached.length > 1) {
+      this.toast.show(`${attached.length} files attached.`);
+    }
   }
 
   async archive(file: AttachmentRead): Promise<void> {
     await this.attachments.archive(this.parent(), file.id);
     this.lastArchived.set(file);
-    this.toast.show(`${file.filename} archived.`);
+    this.toast.show(`${file.filename} archived.`, 'success', {
+      action: { label: 'Undo', run: () => void this.restore(file) },
+    });
   }
 
   async restore(file: AttachmentRead): Promise<void> {

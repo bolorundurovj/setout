@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { ProjectRead } from '@setout/api-client';
 import { AttachmentService } from '../attachments/attachment.service';
@@ -26,6 +27,8 @@ const project: ProjectRead = {
   archived_at: null,
 };
 
+const categoryVersion = signal(0);
+
 describe('AddExpenseComponent', () => {
   it('retains a failed attachment and retries against the saved expense', async () => {
     const fixture = render();
@@ -35,14 +38,14 @@ describe('AddExpenseComponent', () => {
     component.description.set('Cement');
     component.amount.set('11000');
     const file = new File(['attachment'], 'cement.jpg', { type: 'image/jpeg' });
-    component.selectedFile.set(file);
+    component.selectedFiles.set([file]);
     vi.spyOn(TestBed.inject(AttachmentService), 'add').mockResolvedValueOnce(null);
 
     await component.save(false);
 
     expect(saves).toHaveLength(1);
     expect(component.saveError()).toContain('Expense saved. Attachment could not be uploaded.');
-    expect(component.selectedFile()).toBe(file);
+    expect(component.selectedFiles()).toEqual([file]);
     expect(close).not.toHaveBeenCalled();
     fixture.detectChanges();
     expect(
@@ -56,8 +59,8 @@ describe('AddExpenseComponent', () => {
     expect(updates[0][1]).toBe('e1');
     expect(uploads).toEqual([{ expenseId: 'e1', file }]);
     expect(component.saveError()).toBe('');
-    expect(toastMessages).toContain('Cement recorded.');
-    expect(toastMessages).not.toContain('Cement updated.');
+    expect(toastMessages).toContain('Expense Saved');
+    expect(toastMessages).not.toContain('Expense Updated');
     expect(close).toHaveBeenCalledOnce();
   });
 
@@ -65,7 +68,7 @@ describe('AddExpenseComponent', () => {
     const component = render().componentInstance;
     component.description.set('Cement');
     component.amount.set('11000');
-    component.selectedFile.set(new File(['attachment'], 'cement.jpg', { type: 'image/jpeg' }));
+    component.selectedFiles.set([new File(['attachment'], 'cement.jpg', { type: 'image/jpeg' })]);
     vi.spyOn(TestBed.inject(AttachmentService), 'add').mockResolvedValueOnce(null);
 
     await component.save(false);
@@ -79,7 +82,7 @@ describe('AddExpenseComponent', () => {
     const component = render().componentInstance;
     component.description.set('Cement');
     component.amount.set('11000');
-    component.selectedFile.set(new File(['attachment'], 'cement.jpg', { type: 'image/jpeg' }));
+    component.selectedFiles.set([new File(['attachment'], 'cement.jpg', { type: 'image/jpeg' })]);
     component.outstandingDelivery.set(true);
     vi.spyOn(TestBed.inject(DeliveryService), 'add').mockResolvedValueOnce(null);
 
@@ -87,7 +90,7 @@ describe('AddExpenseComponent', () => {
 
     expect(component.saveError()).toContain('Expense saved. Outstanding delivery');
     expect(uploads).toHaveLength(1);
-    expect(component.selectedFile()).toBeNull();
+    expect(component.selectedFiles()).toEqual([]);
 
     await component.save(false);
 
@@ -107,6 +110,11 @@ describe('AddExpenseComponent', () => {
   let restored: string[];
   let attachments: unknown[];
   let toastMessages: string[];
+  let toastOptions: { detail?: string; action?: { label: string; run: () => void } }[];
+  let archivedExpenses: string[];
+  let archiveFails: boolean;
+  let markedSaved: unknown[];
+  let categories: Record<string, unknown>[];
 
   function render(expenseToEdit: unknown = null, existingAttachments: unknown[] = []) {
     saves = [];
@@ -117,6 +125,19 @@ describe('AddExpenseComponent', () => {
     restored = [];
     attachments = existingAttachments;
     toastMessages = [];
+    toastOptions = [];
+    archivedExpenses = [];
+    archiveFails = false;
+    markedSaved = [];
+    categories = [
+      {
+        id: 's1',
+        name: 'Concrete foundation',
+        is_group: false,
+        budgeted_amount: 0,
+        spent_amount: 0,
+      },
+    ];
     saving = false;
     const expenses = {
       expenses: () => [],
@@ -128,9 +149,16 @@ describe('AddExpenseComponent', () => {
       load: async () => undefined,
       loadSummary: async () => undefined,
       suggestCategory: async () => ({ category_id: 's1', reason: 'Past expenses for this item' }),
+      suggestFromDescription: async () => null,
+      lastSaved: () => null,
+      markSaved: (expense: unknown) => void markedSaved.push(expense),
+      archive: async (_projectId: string, id: string) => {
+        if (archiveFails) throw new Error('offline');
+        archivedExpenses.push(id);
+      },
       add: async (...args: unknown[]) => {
         saves.push(args);
-        return { id: 'e1', description: 'Cement', category_id: 's1' };
+        return { id: 'e1', project_id: 'p1', description: 'Cement', category_id: 's1', amount: 0 };
       },
       update: async (...args: unknown[]) => {
         updates.push(args);
@@ -158,7 +186,12 @@ describe('AddExpenseComponent', () => {
     };
     const budget = {
       ...empty,
-      categories: () => [{ id: 's1', name: 'Concrete foundation', is_group: false }],
+      budget: () => ({ project_id: 'p1' }),
+      categories: () => (categoryVersion(), categories),
+      categoryNames: () => (
+        categoryVersion(),
+        new Map(categories.map((c) => [c['id'] as string, c['name'] as string]))
+      ),
     };
 
     TestBed.resetTestingModule();
@@ -202,7 +235,12 @@ describe('AddExpenseComponent', () => {
         { provide: PersonService, useValue: empty },
         {
           provide: ToastService,
-          useValue: { show: (message: string) => toastMessages.push(message) },
+          useValue: {
+            show: (message: string, _type?: string, options = {}) => {
+              toastMessages.push(message);
+              toastOptions.push(options);
+            },
+          },
         },
       ],
     });
@@ -356,9 +394,9 @@ describe('AddExpenseComponent', () => {
     const component = fixture.componentInstance;
     const file = new File(['a receipt'], 'receipt_16aug.jpg', { type: 'image/jpeg' });
 
-    component.selectedFile.set(file);
-    expect(component.fileLabel()).toContain('receipt_16aug.jpg');
-    expect(component.fileLabel()).not.toContain('stored');
+    component.selectedFiles.set([file]);
+    expect(component.selectedNote(file)).toContain('receipt_16aug.jpg');
+    expect(component.selectedNote(file)).not.toContain('stored');
 
     component.description.set('10 bags of cement');
     component.amount.set('11000');
@@ -367,22 +405,39 @@ describe('AddExpenseComponent', () => {
     expect(uploads).toEqual([{ expenseId: 'e1', file }]);
   });
 
-  it('shows a prompt when no file is selected', () => {
-    const component = render().componentInstance;
-    expect(component.fileLabel()).toContain('Choose an image or a PDF');
+  it('shows the receipt dropzone when no file is selected', () => {
+    const fixture = render();
+    expect(fixture.nativeElement.textContent).toContain('Add Receipt Photos or PDFs');
   });
 
-  it('clears the selected file after Save and Create Another', async () => {
+  it('keeps several files chosen before the expense is saved and uploads each', async () => {
+    const component = render().componentInstance;
+    const first = new File(['one'], 'one.jpg', { type: 'image/jpeg' });
+    const second = new File(['two'], 'two.pdf', { type: 'application/pdf' });
+    await component.onFileSelected({
+      target: { files: [first, second], value: 'x' },
+    } as unknown as Event);
+    expect(component.selectedFiles()).toEqual([first, second]);
+    component.removeSelected(first);
+    component.description.set('Cement');
+    component.amount.set('11000');
+
+    await component.save(false);
+
+    expect(uploads).toEqual([{ expenseId: 'e1', file: second }]);
+  });
+
+  it('clears the selected file after Save and Add Another', async () => {
     const fixture = render();
     const component = fixture.componentInstance;
-    component.selectedFile.set(new File(['x'], 'r.jpg', { type: 'image/jpeg' }));
+    component.selectedFiles.set([new File(['x'], 'r.jpg', { type: 'image/jpeg' })]);
     component.description.set('Cement');
     component.amount.set('11000');
 
     await component.save(true);
 
-    // Save and Create Another clears the selected file so it is not attached to the next expense.
-    expect(component.selectedFile()).toBeNull();
+    // Save and Add Another clears the selected file so it is not attached to the next expense.
+    expect(component.selectedFiles()).toEqual([]);
   });
 
   it('uploads a file immediately when editing an expense', async () => {
@@ -443,7 +498,7 @@ describe('AddExpenseComponent', () => {
 
     await component.onFileSelected({ target: { files: [], value: '' } } as unknown as Event);
 
-    expect(component.selectedFile()).toBeNull();
+    expect(component.selectedFiles()).toEqual([]);
     expect(uploads).toEqual([]);
   });
 
@@ -526,5 +581,72 @@ describe('AddExpenseComponent', () => {
 
     expect(updates[0][1]).toBe('e1');
     expect(updates[0][2]).not.toHaveProperty('auto_categorize');
+  });
+
+  it('shows inline errors next to the missing fields after a save attempt', async () => {
+    const fixture = render();
+    const component = fixture.componentInstance;
+
+    await component.save(false);
+    fixture.detectChanges();
+
+    expect(component.amountError()).toBe('Enter an amount.');
+    expect(component.descriptionError()).toBe('Enter a description.');
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('#expense-amount')?.getAttribute('aria-invalid')).toBe('true');
+    expect(element.textContent).toContain('Enter a description.');
+  });
+
+  it('warns in danger style when the expense takes its category over budget', () => {
+    const component = render().componentInstance;
+    categories = [
+      {
+        id: 's1',
+        name: 'Structure and exterior',
+        is_group: false,
+        budgeted_amount: 1_100_000_00,
+        spent_amount: 1_420_800_00,
+      },
+    ];
+    categoryVersion.update((v) => v + 1);
+    component.pickCategory('s1');
+    component.amount.set('48000');
+
+    const impact = component.impact();
+    expect(impact?.tone).toBe('danger');
+    expect(impact?.title).toBe('Structure and exterior is already over budget');
+    expect(impact?.detail).toContain('You can still save it.');
+  });
+
+  it('offers Undo after saving, which archives the new expense', async () => {
+    const component = render().componentInstance;
+    component.description.set('Sand for plastering');
+    component.amount.set('48000');
+
+    await component.save(false);
+
+    expect(toastMessages).toContain('Expense Saved');
+    expect(markedSaved).toHaveLength(1);
+    const undo = toastOptions.at(-1)?.action;
+    expect(undo?.label).toBe('Undo');
+    undo?.run();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(archivedExpenses).toEqual(['e1']);
+    expect(toastMessages).toContain('Expense Removed');
+  });
+
+  it('keeps the expense and shows an error when Undo fails', async () => {
+    const component = render().componentInstance;
+    component.description.set('Sand for plastering');
+    component.amount.set('48000');
+    await component.save(false);
+    archiveFails = true;
+
+    toastOptions.at(-1)?.action?.run();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(archivedExpenses).toEqual([]);
+    expect(toastMessages.at(-1)).toContain('is still saved');
   });
 });

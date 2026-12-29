@@ -34,8 +34,15 @@ export interface ExpensePage {
   page: number;
 }
 
+/** One month of the filtered expense list, with that month's count and total. */
+export interface MonthGroup extends ExpensePage {
+  amount: number;
+}
+
 export interface ExpenseFilters {
   search?: string;
+  categoryId?: string;
+  uncategorisedOnly?: boolean;
   vendorId?: string;
   paidById?: string;
   itemId?: string;
@@ -61,11 +68,16 @@ export class ExpenseService {
   private readonly byMonthState = signal<Record<string, ExpensePage>>({});
   private readonly filterState = signal<ExpenseFilters>({});
   private readonly totalAmountState = signal(0);
+  private readonly groupState = signal<Record<string, MonthGroup>>({});
+  private readonly lastSavedState = signal<ExpenseRead | null>(null);
+  private groupFilters: ExpenseFilters = {};
+  private groupGeneration = 0;
 
   private readonly tracker = new LoadTracker();
   private readonly monthsTracker = new LoadTracker();
   private readonly categoryTracker = new KeyedLoadTracker();
   private readonly monthTracker = new KeyedLoadTracker();
+  private readonly groupTracker = new KeyedLoadTracker();
 
   readonly expenses = this.state.asReadonly();
   readonly status = this.tracker.status;
@@ -78,6 +90,8 @@ export class ExpenseService {
 
   readonly page = this.pageState.asReadonly();
   readonly totalAmount = this.totalAmountState.asReadonly();
+  /** The expense created most recently in this session, until it is undone or dismissed. */
+  readonly lastSaved = this.lastSavedState.asReadonly();
 
   /** The loaded page of a project's expenses in one category, if any. */
   categoryPage(projectId: string, categoryId: string): ExpensePage | undefined {
@@ -87,6 +101,15 @@ export class ExpenseService {
   /** The loaded page of a project's expenses in one month, if any. */
   monthPage(projectId: string, month: string): ExpensePage | undefined {
     return this.byMonthState()[cacheKey(projectId, month)];
+  }
+
+  /** The loaded page of one month of the filtered list, if any. */
+  monthGroup(projectId: string, month: string): MonthGroup | undefined {
+    return this.groupState()[cacheKey(projectId, month)];
+  }
+
+  monthGroupStatus(projectId: string, month: string): RequestStatus {
+    return this.groupTracker.status(cacheKey(projectId, month));
   }
 
   categoryStatus(projectId: string, categoryId: string): RequestStatus {
@@ -111,6 +134,8 @@ export class ExpenseService {
       const rows = await this.api.invoke(listExpenses, {
         project_id: projectId,
         search: filters.search || undefined,
+        category_id: filters.categoryId || undefined,
+        uncategorised_only: filters.uncategorisedOnly || undefined,
         vendor_id: filters.vendorId || undefined,
         paid_by_id: filters.paidById || undefined,
         item_id: filters.itemId || undefined,
@@ -175,9 +200,9 @@ export class ExpenseService {
     }
   }
 
-  async loadMonths(projectId: string): Promise<void> {
-    const requestId = this.monthsTracker.start();
-    this.error.set(null);
+  async loadMonths(projectId: string, quiet = false): Promise<void> {
+    const requestId = this.monthsTracker.start(quiet);
+    if (!quiet) this.error.set(null);
     try {
       const months = await this.api.invoke(getProjectMonths, { project_id: projectId });
       if (this.monthsTracker.settle(requestId, 'ready')) {
@@ -210,6 +235,101 @@ export class ExpenseService {
     } catch {
       this.monthTracker.settle(key, requestId, 'error');
     }
+  }
+
+  /** Forgets every loaded month group, so a new set of filters starts from nothing. */
+  resetMonthGroups(filters: ExpenseFilters): void {
+    this.groupGeneration++;
+    this.groupFilters = filters;
+    this.groupState.set({});
+  }
+
+  /** Loads one month of the list with the filters given to {@link resetMonthGroups}. */
+  async loadMonthGroup(projectId: string, month: string, page = 1, quiet = false): Promise<void> {
+    const key = cacheKey(projectId, month);
+    const generation = this.groupGeneration;
+    const filters = this.groupFilters;
+    const requestId = this.groupTracker.start(key, quiet);
+    try {
+      const rows = await this.api.invoke(listExpenses, {
+        project_id: projectId,
+        month,
+        search: filters.search || undefined,
+        category_id: filters.categoryId || undefined,
+        uncategorised_only: filters.uncategorisedOnly || undefined,
+        vendor_id: filters.vendorId || undefined,
+        paid_by_id: filters.paidById || undefined,
+        item_id: filters.itemId || undefined,
+        spent_from: filters.from || undefined,
+        spent_to: filters.to || undefined,
+        sort: filters.sort ?? 'recent',
+        include_archived: filters.includeArchived ?? false,
+        limit: PAGE_SIZE,
+        offset: offsetOf(page),
+      });
+      if (
+        this.groupTracker.settle(key, requestId, 'ready') &&
+        generation === this.groupGeneration
+      ) {
+        if (rows.items.length === 0 && page > 1) {
+          await this.loadMonthGroup(projectId, month, page - 1, true);
+          return;
+        }
+        this.groupState.update((all) => ({
+          ...all,
+          [key]: { rows: rows.items, total: rows.total, amount: rows.total_amount, page },
+        }));
+      }
+    } catch {
+      this.groupTracker.settle(key, requestId, 'error');
+    }
+  }
+
+  markSaved(expense: ExpenseRead | null): void {
+    this.lastSavedState.set(expense);
+  }
+
+  /**
+   * The category most past expenses with similar descriptions used. Tries the whole
+   * description first, then its longest word.
+   */
+  async suggestFromDescription(projectId: string, description: string): Promise<string | null> {
+    const text = description.trim();
+    if (text.length < 3) return null;
+    const longest = text
+      .split(/\s+/)
+      .filter((word) => /[a-z]/i.test(word))
+      .sort((a, b) => b.length - a.length)[0];
+    const queries = [text];
+    if (longest && longest.length >= 3 && longest.toLowerCase() !== text.toLowerCase()) {
+      queries.push(longest);
+    }
+    for (const search of queries) {
+      try {
+        const rows = await this.api.invoke(listExpenses, {
+          project_id: projectId,
+          search,
+          limit: 20,
+          offset: 0,
+        });
+        const counts = new Map<string, number>();
+        for (const row of rows.items) {
+          if (row.category_id) counts.set(row.category_id, (counts.get(row.category_id) ?? 0) + 1);
+        }
+        let best: string | null = null;
+        let bestCount = 0;
+        for (const [id, count] of counts) {
+          if (count > bestCount) {
+            best = id;
+            bestCount = count;
+          }
+        }
+        if (best) return best;
+      } catch {
+        return null;
+      }
+    }
+    return null;
   }
 
   async get(expenseId: string): Promise<ExpenseRead | null> {
@@ -326,6 +446,14 @@ export class ExpenseService {
       if (key.startsWith(prefix)) {
         reloads.push(this.loadForMonth(projectId, key.slice(prefix.length), cached.page, true));
       }
+    }
+    for (const [key, cached] of Object.entries(this.groupState())) {
+      if (key.startsWith(prefix)) {
+        reloads.push(this.loadMonthGroup(projectId, key.slice(prefix.length), cached.page, true));
+      }
+    }
+    if (this.monthsState()?.project_id === projectId) {
+      reloads.push(this.loadMonths(projectId, true));
     }
     await Promise.all(reloads);
   }

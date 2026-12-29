@@ -1,153 +1,154 @@
 <div class="expenses">
-  <div class="intro">
-    <div class="intro-text">
-      <h2 class="t-heading">Expenses</h2>
-      <p class="prose">
-        All expenses for {{ project().name }}. An expense can be added without a budget.
-      </p>
-    </div>
-    <div class="intro-actions">
-      <app-button variant="secondary" (pressed)="toggleFilters()">{{ filtersLabel() }}</app-button>
-      <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-        {{ archivedLabel() }}
-      </app-toggle>
-      @if (!assigning() && expenses.summary()?.uncategorised_count) {
-        <app-button variant="secondary" (pressed)="startAssigning()">Assign Categories</app-button>
-      }
-      <app-button (pressed)="openDrawer()">New Expense</app-button>
-    </div>
-  </div>
+  <div class="toolbar">
+    <label class="search">
+      <app-icon name="search" />
+      <input
+        type="search"
+        placeholder="Search expenses"
+        aria-label="Search expenses"
+        [value]="search()"
+        (focus)="searchFocused = true"
+        (blur)="searchFocused = false"
+        (input)="onSearch($event)"
+      />
+    </label>
 
-  @if (showFilters()) {
-    <div class="filters panel">
-      <label class="field">
-        <span class="t-micro">Description or Notes</span>
-        <input
-          class="input-field"
-          type="search"
-          placeholder="Search expenses"
-          [value]="search()"
-          (focus)="searchFocused = true"
-          (blur)="searchFocused = false"
-          (input)="onSearch($event)"
-        />
-      </label>
+    <app-filter-menu
+      #categoryMenu
+      [text]="categoryText()"
+      [active]="!!categoryId()"
+      label="Category"
+    >
+      <app-option-list
+        label="Category"
+        [options]="categoryChips()"
+        [value]="categoryId()"
+        (picked)="setCategory($event); categoryMenu.close()"
+      />
+    </app-filter-menu>
 
-      <div class="field">
-        <span class="t-micro">Vendor</span>
-        <app-chip-group
-          label="Vendor"
-          [chips]="vendorChips()"
-          [value]="vendorId()"
-          [serverFilter]="true"
-          [total]="vendors.choicesTotal()"
-          [hasMore]="vendors.choicesHasMore()"
-          [loading]="vendors.choicesLoading()"
-          (valueChange)="setFilter('vendorId', $event)"
-          (searchChange)="vendors.loadChoices($event)"
-          (loadMore)="vendors.loadMoreChoices()"
-        />
-      </div>
+    <app-filter-menu #vendorMenu [text]="vendorText()" [active]="!!vendorId()" label="Vendor">
+      <app-option-list
+        label="Vendor"
+        [options]="vendorChips()"
+        [value]="vendorId()"
+        [serverFilter]="true"
+        [hasMore]="vendors.choicesHasMore()"
+        [loading]="vendors.choicesLoading()"
+        (picked)="setFilter('vendorId', $event); vendorMenu.close()"
+        (searchChange)="vendors.loadChoices($event)"
+        (loadMore)="vendors.loadMoreChoices()"
+      />
+    </app-filter-menu>
 
-      <div class="field">
-        <span class="t-micro">Paid By</span>
-        <app-chip-group
-          label="Paid By"
-          [chips]="personChips()"
-          [value]="paidById()"
-          [serverFilter]="true"
-          [total]="people.choicesTotal()"
-          [hasMore]="people.choicesHasMore()"
-          [loading]="people.choicesLoading()"
-          (valueChange)="setFilter('paidById', $event)"
-          (searchChange)="people.loadChoices($event)"
-          (loadMore)="people.loadMoreChoices()"
-        />
-      </div>
+    <app-filter-menu #personMenu [text]="personText()" [active]="!!paidById()" label="Paid By">
+      <app-option-list
+        label="Person"
+        [options]="personChips()"
+        [value]="paidById()"
+        [serverFilter]="true"
+        [hasMore]="people.choicesHasMore()"
+        [loading]="people.choicesLoading()"
+        (picked)="setFilter('paidById', $event); personMenu.close()"
+        (searchChange)="people.loadChoices($event)"
+        (loadMore)="people.loadMoreChoices()"
+      />
+    </app-filter-menu>
 
-      <div class="field">
-        <span class="t-micro">Item</span>
-        <app-chip-group
-          label="Item"
-          [chips]="itemChips()"
-          [value]="itemId()"
-          [serverFilter]="true"
-          [total]="items.choicesTotal()"
-          [hasMore]="items.choicesHasMore()"
-          [loading]="items.choicesLoading()"
-          (valueChange)="setFilter('itemId', $event)"
-          (searchChange)="items.loadChoices($event)"
-          (loadMore)="items.loadMoreChoices()"
-        />
-      </div>
+    <app-filter-menu #itemMenu [text]="itemText()" [active]="!!itemId()" label="Item">
+      <app-option-list
+        label="Item"
+        [options]="itemChips()"
+        [value]="itemId()"
+        [serverFilter]="true"
+        [hasMore]="items.choicesHasMore()"
+        [loading]="items.choicesLoading()"
+        (picked)="setFilter('itemId', $event); itemMenu.close()"
+        (searchChange)="items.loadChoices($event)"
+        (loadMore)="items.loadMoreChoices()"
+      />
+    </app-filter-menu>
 
+    <app-filter-menu [text]="dateText()" [active]="!!from() || !!to()" label="Date">
       <div class="dates">
         <label class="field">
-          <span class="t-micro">From</span>
-          <input
-            class="input-field t-mono"
-            type="date"
-            [value]="from()"
-            (change)="setDate('from', $event)"
-          />
+          From
+          <input class="in num" type="date" [value]="from()" (change)="setDate('from', $event)" />
         </label>
         <label class="field">
-          <span class="t-micro">To</span>
-          <input
-            class="input-field t-mono"
-            type="date"
-            [value]="to()"
-            (change)="setDate('to', $event)"
-          />
+          To
+          <input class="in num" type="date" [value]="to()" (change)="setDate('to', $event)" />
         </label>
+        @if (from() || to()) {
+          <button type="button" class="link" (click)="clearDates()">Any Date</button>
+        }
       </div>
+    </app-filter-menu>
 
-      <div class="field">
-        <span class="t-micro">Sort</span>
-        <app-chip-group
-          label="Sort"
-          [chips]="sortChips"
-          [value]="sort()"
-          (valueChange)="pickSort($event)"
-        />
-      </div>
+    @if (uncategorisedCount() > 0 || uncategorisedOnly()) {
+      <button
+        type="button"
+        class="chip solid"
+        [class.on]="uncategorisedCount() > 0"
+        [attr.aria-pressed]="uncategorisedOnly()"
+        (click)="toggleUncategorised()"
+      >
+        Uncategorised <span class="count">{{ uncategorisedCount() }}</span>
+      </button>
+    }
 
+    <span class="spacer"></span>
+
+    <app-filter-menu #sortMenu [text]="sortText()" label="Sort by" align="end" [caret]="true">
+      <app-option-list
+        label="Sort"
+        [options]="sortChips"
+        [value]="sort()"
+        (picked)="pickSort($event); sortMenu.close()"
+      />
+    </app-filter-menu>
+
+    <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
+      Show Archived
+    </app-toggle>
+  </div>
+
+  <div class="summary-row">
+    <span class="summary-actions">
       @if (filtered()) {
-        <div class="filter-actions">
-          <span class="t-small muted">{{ matchLine() }}</span>
-          <app-button variant="secondary" (pressed)="clear()">Clear Filters</app-button>
-        </div>
+        <button type="button" class="link" (click)="clear()">Clear Filters</button>
       }
-    </div>
-  } @else if (filtered()) {
-    <p class="t-small muted match-line">{{ matchLine() }}</p>
-  }
-
-  @if (expenses.summary(); as summary) {
-    <div class="summary">
-      <span class="t-micro">Spent</span>
-      <span class="summary-figure t-mono">{{ money(summary.spent_amount) }}</span>
-      <span class="t-micro">Budgeted</span>
-      <span class="summary-figure t-mono">{{ money(summary.budgeted_amount) }}</span>
-      @if (summary.uncategorised_amount > 0) {
-        <span class="t-micro">Uncategorised</span>
-        <span class="summary-figure t-mono">{{ money(summary.uncategorised_amount) }}</span>
+      @if (!assigning() && uncategorisedCount() > 0) {
+        <button type="button" class="link" (click)="startAssigning()">Assign Categories</button>
       }
-      @if (summary.variance_percent !== null) {
-        <span class="t-micro">Used</span>
-        <span class="summary-figure t-mono" [class.over]="summary.variance_percent > 0">
-          {{ usedPercent(summary.variance_percent) }}
-        </span>
-      }
-    </div>
-  }
+      <span class="num t-small muted" aria-live="polite">{{ summaryLine() }}</span>
+    </span>
+  </div>
 
   @if (expenses.error()) {
-    <p class="t-small error">{{ expenses.error() }}</p>
+    <p class="banner danger">{{ expenses.error() }}</p>
+  }
+
+  @if (fresh(); as saved) {
+    <div class="saved" role="status">
+      <span class="saved-mark" aria-hidden="true"
+        ><app-icon name="check" [size]="16" [stroke]="2.6"
+      /></span>
+      <span class="saved-text">
+        <span class="saved-title">{{ saved.description }}</span>
+        <span class="saved-line"
+          >Just added · {{ categoryName(saved) }} · {{ savedDay(saved.spent_on) }}</span
+        >
+      </span>
+      <span class="num saved-amount">{{ money(saved.amount) }}</span>
+      <button type="button" class="dismiss" aria-label="Dismiss" (click)="dismissSaved()">
+        <app-icon name="x" />
+      </button>
+    </div>
   }
 
   @if (assigning()) {
-    <div class="bulk-bar">
+    <div class="bulk-bar card">
       <label class="bulk-check">
         <input
           type="checkbox"
@@ -158,7 +159,7 @@
         <span class="t-small">{{ selectedCount() }} selected</span>
       </label>
       <select
-        class="bulk-category"
+        class="in bulk-category"
         aria-label="Category for the selected expenses"
         [ngModel]="bulkCategoryId()"
         (ngModelChange)="bulkCategoryId.set($event)"
@@ -171,57 +172,52 @@
       <div class="bulk-actions">
         <app-button variant="secondary" (pressed)="stopAssigning()">Cancel</app-button>
         <app-button [disabled]="!canAssign()" (pressed)="assignSelected()">
-          Assign {{ selectedCount() }} expense{{ selectedCount() === 1 ? '' : 's' }}
+          Assign {{ selectedCount() }} Expense{{ selectedCount() === 1 ? '' : 's' }}
         </app-button>
       </div>
     </div>
 
     @if (uncategorised().length === 0) {
       @if (uncategorisedStatus() === 'ready') {
-        <div class="card">
-          <p class="t-body">No uncategorised expenses.</p>
-        </div>
+        <div class="card empty"><p class="t-body">No uncategorised expenses.</p></div>
       } @else if (uncategorisedStatus() === 'error') {
-        <p class="t-small error">Could not load the uncategorised expenses.</p>
+        <p class="banner danger" role="alert">Could not load the uncategorised expenses.</p>
       } @else {
         <p class="t-small muted">Loading expenses…</p>
       }
     } @else {
-      <div class="table bulk">
-        <div class="row head">
-          <span></span>
-          <span class="t-micro">Description</span>
-          <span class="t-micro right">Amount</span>
-          <span class="t-micro right">Date</span>
-        </div>
-
-        @for (expense of uncategorised(); track expense.id) {
-          <div class="row">
-            <input
-              type="checkbox"
-              [attr.aria-label]="'Select ' + expense.description"
-              [checked]="selected().has(expense.id)"
-              (change)="toggleOne(expense.id)"
-            />
-            <span class="main">
-              <span class="desc">
-                {{ expense.description }}
-                @if (expense.attachment_count > 0) {
-                  <span class="chip attachment t-mono" [title]="attachmentTitle(expense)"
-                    >attachment</span
-                  >
+      <table class="t boxed list bulk">
+        <thead>
+          <tr>
+            <th scope="col" class="pick"><span class="visually-hidden">Select</span></th>
+            <th scope="col">Expense</th>
+            <th scope="col">Date</th>
+            <th scope="col" class="r">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (expense of uncategorised(); track expense.id) {
+            <tr class="flag">
+              <td class="pick">
+                <input
+                  type="checkbox"
+                  [attr.aria-label]="'Select ' + expense.description"
+                  [checked]="selected().has(expense.id)"
+                  (change)="toggleOne(expense.id)"
+                />
+              </td>
+              <td class="desc">
+                <span class="desc-text">{{ expense.description }}</span>
+                @if (detailLine(expense)) {
+                  <span class="sub muted">{{ detailLine(expense) }}</span>
                 }
-              </span>
-              @if (detailLine(expense)) {
-                <span class="t-micro">{{ detailLine(expense) }}</span>
-              }
-            </span>
-            <span class="right t-mono figure">{{ money(expense.amount) }}</span>
-            <span class="right t-mono muted">{{ expense.spent_on }}</span>
-          </div>
-        }
-      </div>
-
+              </td>
+              <td class="num muted date">{{ day(expense.spent_on) }}</td>
+              <td class="num r figure">{{ money(expense.amount) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
       <app-pagination
         [total]="uncategorisedTotal()"
         [page]="uncategorisedPage()"
@@ -229,118 +225,204 @@
         (pageChange)="goToUncategorised($event)"
       />
     }
-  } @else if (expenses.expenses().length === 0) {
-    @if (expenses.status() === 'ready') {
-      <div class="card">
+  } @else if (months().length === 0) {
+    @if (monthsLoading() || expenses.status() === 'loading') {
+      <p class="t-small muted">Loading expenses…</p>
+    } @else if (expenses.status() === 'ready' || expenses.monthsStatus() === 'ready') {
+      <div class="card empty">
         @if (filtered()) {
           <p class="t-body">No expenses match the filters.</p>
-          <p class="t-small">Change or clear the filters.</p>
+          <p class="t-small muted">Change or clear the filters.</p>
         } @else {
           <p class="t-body">No expenses yet.</p>
-          <p class="t-small">Recorded expenses are listed here.</p>
+          <p class="t-small muted">Expenses you record are listed here, grouped by month.</p>
         }
       </div>
-    } @else if (expenses.status() !== 'error') {
-      <p class="t-small muted">Loading expenses…</p>
     }
   } @else {
-    <div class="table">
-      <div class="row head">
-        <span class="t-micro">Description</span>
-        <span class="t-micro">Category</span>
-        <span class="t-micro right">Amount</span>
-        <span class="t-micro right">Date</span>
-        <span></span>
-      </div>
-
-      @for (expense of expenses.expenses(); track expense.id) {
-        <div class="row" [class.archived]="expense.archived_at">
-          <span class="main">
-            <span class="desc">
-              {{ expense.description }}
-              @if (expense.attachment_count > 0) {
-                <span class="chip attachment t-mono" [title]="attachmentTitle(expense)"
-                  >attachment</span
-                >
-              }
+    @for (view of months(); track view.month) {
+      @if (view.open) {
+        <section class="month" [attr.aria-labelledby]="'month-' + view.month">
+          <div class="month-head">
+            <h2 class="month-title" [id]="'month-' + view.month">{{ view.label }}</h2>
+            <span class="num t-small muted">
+              {{ monthLine(view) }} ·
+              <button
+                type="button"
+                class="link month-toggle"
+                [attr.aria-expanded]="true"
+                [attr.aria-label]="'Hide ' + view.label"
+                (click)="setMonthOpen(view, false)"
+              >
+                Hide
+              </button>
             </span>
-            @if (expense.archived_at) {
-              <span class="t-micro">Archived. Excluded from totals until restored.</span>
-            } @else if (detailLine(expense)) {
-              <span class="t-micro">{{ detailLine(expense) }}</span>
+          </div>
+          @if (view.group; as group) {
+            <ng-container
+              [ngTemplateOutlet]="rows"
+              [ngTemplateOutletContext]="{ $implicit: group.rows }"
+            />
+            @if (needsPages(group)) {
+              <app-pagination
+                [total]="group.total"
+                [page]="group.page"
+                noun="expenses"
+                (pageChange)="goToMonth(view, $event)"
+              />
             }
-          </span>
-          <span class="chip t-micro" [class.uncategorised]="!expense.category_id">
-            {{ categoryName(expense) }}
-          </span>
-          <span class="right t-mono figure">{{ money(expense.amount) }}</span>
-          <span class="right t-mono muted">{{ expense.spent_on }}</span>
-          <span class="row-actions">
-            @if (expense.archived_at) {
-              @if (pendingDelete() === expense.id) {
-                <span class="confirm-inline">
-                  <input
-                    appDeleteConfirm
-                    class="input-field delete-input"
-                    [value]="deleteConfirmationText()"
-                    (input)="deleteConfirmationText.set(value($event))"
-                  />
-                  <button
-                    type="button"
-                    class="link-action archive"
-                    [disabled]="!canConfirmDelete()"
-                    (click)="deletePermanently(expense.id)"
-                  >
-                    Delete
-                  </button>
-                  <button type="button" class="link-action" (click)="cancelDelete()">Cancel</button>
-                </span>
+          } @else if (monthStatus(view) === 'error') {
+            <p class="banner danger" role="alert">
+              Could not load the expenses for {{ view.label }}.
+            </p>
+          } @else {
+            <p class="t-small muted">Loading {{ view.label }}…</p>
+          }
+        </section>
+      } @else {
+        <button
+          type="button"
+          class="month-collapsed card"
+          [attr.aria-expanded]="false"
+          (click)="setMonthOpen(view, true)"
+        >
+          <span class="month-title">{{ view.label }}</span>
+          <span class="num t-small muted"
+            >{{ monthLine(view) }} · <span class="show">Show</span></span
+          >
+        </button>
+      }
+    }
+  }
+</div>
+
+<ng-template #rows let-list>
+  <table class="t boxed list">
+    <thead>
+      <tr>
+        <th scope="col" class="c-expense">Expense</th>
+        <th scope="col" class="c-category">Category</th>
+        <th scope="col" class="c-date">Date</th>
+        <th scope="col" class="c-amount r">Amount</th>
+        <th scope="col" class="c-actions"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (expense of list; track expense.id) {
+        <tr
+          [class.flag]="!expense.category_id && !expense.archived_at"
+          [class.fresh]="fresh()?.id === expense.id"
+          [class.archived]="expense.archived_at"
+        >
+          <td class="desc">
+            <span class="desc-line">
+              @if (expense.archived_at) {
+                <span class="desc-text">{{ expense.description }}</span>
               } @else {
                 <button
                   type="button"
-                  class="link-action"
-                  [attr.aria-label]="'Restore ' + expense.description"
-                  (click)="restore(expense.id)"
+                  class="desc-text open"
+                  [attr.aria-label]="'Edit ' + expense.description"
+                  (click)="edit(expense)"
                 >
-                  Restore
-                </button>
-                <button
-                  type="button"
-                  class="link-action archive"
-                  [attr.aria-label]="'Delete ' + expense.description"
-                  (click)="requestDelete(expense.id)"
-                >
-                  Delete
+                  {{ expense.description }}
                 </button>
               }
-            } @else {
-              <button
-                type="button"
-                class="link-action"
-                [attr.aria-label]="'Edit ' + expense.description"
-                (click)="edit(expense)"
-              >
-                Edit
-              </button>
-              <app-archive-confirm
-                text="Archive"
-                [label]="'Archive ' + expense.description"
-                (confirmed)="archive(expense.id)"
-              />
+              @if (expense.attachment_count > 0) {
+                <span class="tag receipt" [title]="attachmentTitle(expense)">Receipt</span>
+              }
+              @if (expense.archived_at) {
+                <span class="tag">Archived</span>
+              }
+            </span>
+            @if (expense.archived_at) {
+              <span class="sub muted">Excluded from totals until restored.</span>
+            } @else if (detailLine(expense)) {
+              <span class="sub muted num">{{ detailLine(expense) }}</span>
             }
-          </span>
-        </div>
+          </td>
+          <td class="category">
+            @if (!expense.category_id && !expense.archived_at) {
+              <app-filter-menu
+                #chooseMenu
+                variant="dashed"
+                text="Choose Category"
+                [label]="'Choose a category for ' + expense.description"
+              >
+                <app-option-list
+                  label="Category"
+                  [options]="assignableChips()"
+                  (picked)="categoriseOne(expense, $event, chooseMenu)"
+                />
+              </app-filter-menu>
+            } @else {
+              {{ categoryName(expense) }}
+            }
+          </td>
+          <td class="num muted date">{{ day(expense.spent_on) }}</td>
+          <td class="num r figure">{{ money(expense.amount) }}</td>
+          <td class="actions">
+            <app-filter-menu
+              #rowMenu
+              variant="icon"
+              align="end"
+              [label]="'Actions for ' + expense.description"
+            >
+              <div class="row-menu">
+                @if (expense.archived_at) {
+                  @if (pendingDelete() === expense.id) {
+                    <p class="t-small">Type DELETE to remove it for good.</p>
+                    <input
+                      appDeleteConfirm
+                      class="in"
+                      [value]="deleteConfirmationText()"
+                      (input)="deleteConfirmationText.set(value($event))"
+                    />
+                    <span class="confirm-actions">
+                      <button type="button" class="link-action" (click)="cancelDelete()">
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-danger sm"
+                        [disabled]="!canConfirmDelete()"
+                        (click)="deletePermanently(expense.id, rowMenu)"
+                      >
+                        Delete
+                      </button>
+                    </span>
+                  } @else {
+                    <button type="button" class="menu-item" (click)="restore(expense, rowMenu)">
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      class="menu-item danger"
+                      (click)="requestDelete(expense.id)"
+                    >
+                      Delete Permanently
+                    </button>
+                  }
+                } @else {
+                  <button
+                    type="button"
+                    class="menu-item"
+                    (click)="rowMenu.close(false); edit(expense)"
+                  >
+                    Edit
+                  </button>
+                  <button type="button" class="menu-item" (click)="archive(expense, rowMenu)">
+                    Archive
+                  </button>
+                }
+              </div>
+            </app-filter-menu>
+          </td>
+        </tr>
       }
-    </div>
-
-    <app-pagination
-      [total]="expenses.total()"
-      [page]="expenses.page()"
-      noun="expenses"
-      (pageChange)="goTo($event)"
-    />
-  }
-</div>
+    </tbody>
+  </table>
+</ng-template>
 
 <app-drawer
   [open]="drawerOpen()"

@@ -6,7 +6,7 @@ test('Settings identifies the Home currency and keeps backup exclusions visible'
   await page.goto('/settings');
   await expect(page.getByText('Home Currency', { exact: true })).toBeVisible();
   await expect(
-    page.getByText('Attachments and land documents are not included.', { exact: false }),
+    page.getByText('Attachments and land documents are not in this backup.', { exact: false }),
   ).toBeVisible();
   await expect(page.getByText('This server', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Default Currency', { exact: true })).toHaveCount(0);
@@ -18,9 +18,9 @@ test('an attachment failure keeps the saved expense open for retry without dupli
 }) => {
   const project = await api.createProject(request);
   await openProjectTab(page, project.id, 'Expenses');
-  await page.locator('app-expenses').getByRole('button', { name: 'New Expense' }).first().click();
+  await page.locator('.project-head').getByRole('button', { name: 'New Expense' }).click();
   const form = page.getByRole('dialog', { name: 'New Expense' });
-  await form.getByPlaceholder('Cement or blockwork labour').fill('Cement attachment retry');
+  await form.getByRole('textbox', { name: 'Description' }).fill('Cement attachment retry');
   await form.getByRole('textbox', { name: 'Amount spent' }).fill('500');
   await form.locator('input[type="file"]').setInputFiles({
     name: 'cement.jpg',

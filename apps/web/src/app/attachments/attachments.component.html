@@ -18,7 +18,7 @@
         @if (isImage(file)) {
           <img [src]="fileUrl(file)" [alt]="file.filename" />
         } @else {
-          <span class="t-mono thumb-kind">{{
+          <span class="thumb-kind">{{
             file.content_type === 'application/pdf' ? 'PDF' : 'Image'
           }}</span>
         }
@@ -34,31 +34,35 @@
               <span class="confirm-inline">
                 <input
                   appDeleteConfirm
-                  class="input-field delete-input"
+                  class="in delete-input"
                   [value]="deleteConfirmationText()"
                   (input)="deleteConfirmationText.set(value($event))"
                 />
                 <button
                   type="button"
-                  class="action t-mono"
+                  class="link-action"
                   [disabled]="!canConfirmDelete()"
                   (click)="deletePermanently(file)"
                 >
                   Delete
                 </button>
-                <button type="button" class="action t-mono" (click)="cancelDelete()">Cancel</button>
+                <button type="button" class="link-action" (click)="cancelDelete()">Cancel</button>
               </span>
             } @else {
               <span class="attachment-actions">
-                <button type="button" class="action t-mono" (click)="restore(file)">Restore</button>
-                <button type="button" class="action t-mono" (click)="requestDelete(file.id)">
+                <button type="button" class="link-action" (click)="restore(file)">Restore</button>
+                <button type="button" class="link-action" (click)="requestDelete(file.id)">
                   Delete
                 </button>
               </span>
             }
           }
         } @else if (!readonly()) {
-          <app-archive-confirm text="Archive Attachment" (confirmed)="archive(file)" />
+          <span class="attachment-actions">
+            <button type="button" class="link-action" (click)="archive(file)">
+              Archive Attachment
+            </button>
+          </span>
         }
       </span>
     </div>
@@ -66,19 +70,34 @@
   @if (lastArchived(); as archived) {
     <p class="t-small muted">
       {{ archived.filename }} was archived.
-      <button type="button" class="action t-mono" (click)="restoreLastArchived()">Restore</button>
+      <button type="button" class="link" (click)="restoreLastArchived()">Restore</button>
     </p>
   }
   @if (!readonly()) {
-    <button type="button" class="add" [disabled]="attachments.saving()" (click)="openFilePicker()">
-      <span class="t-body">{{ addLabel() }}</span>
-      <span class="t-mono action">Attach Image or PDF</span>
+    <button
+      type="button"
+      class="dropzone add"
+      [class.over]="dragging()"
+      [disabled]="attachments.saving()"
+      (click)="openFilePicker()"
+      (dragover)="$event.preventDefault(); dragging.set(true)"
+      (dragleave)="dragging.set(false)"
+      (drop)="onDrop($event)"
+    >
+      <app-icon name="upload" [size]="20" />
+      <span class="add-text">
+        <span>Add Photos or PDFs</span>
+        <span class="t-small muted">{{ addLabel() }}</span>
+      </span>
     </button>
     <input
       #fileInput
       type="file"
-      class="offscreen"
+      class="visually-hidden"
+      tabindex="-1"
+      aria-hidden="true"
       accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
+      multiple
       (change)="onFileSelected($event)"
     />
   }

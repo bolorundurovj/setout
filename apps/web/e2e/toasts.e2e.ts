@@ -12,9 +12,9 @@ test('a toast raised inside an open drawer shows above it and can be dismissed',
       : route.continue(),
   );
 
-  await page.locator('app-expenses').getByRole('button', { name: 'New Expense' }).first().click();
+  await page.locator('.project-head').getByRole('button', { name: 'New Expense' }).click();
   const form = page.getByRole('dialog', { name: 'New Expense' });
-  await form.getByPlaceholder('Cement or blockwork labour').fill('17 bags of cement');
+  await form.getByRole('textbox', { name: 'Description' }).fill('17 bags of cement');
   await form.getByRole('textbox', { name: 'Amount spent' }).fill('76500');
   await form.getByRole('button', { name: 'Save Expense' }).click();
 
