@@ -218,7 +218,7 @@ describe('AgreementService', () => {
     await service.loadAdvances('p1');
     expect(calls('listAgreements')[1]['include_archived']).toBe(true);
     expect(calls('listAdvances')[1]['include_archived']).toBe(false);
-    await service.loadAdvances('p1', 1, true);
+    await service.loadAdvances('p1', true);
     expect(calls('listAdvances')[2]['include_archived']).toBe(true);
   });
 
@@ -264,14 +264,43 @@ describe('AgreementService', () => {
     expect(calls('listBalances')[0]['offset']).toBe(20);
   });
 
-  it('loads advances by page and records the current page', async () => {
-    const service = configure(() => page([{ id: 'ad1' }], 24));
+  it('counts the expenses each person on the balances page paid', async () => {
+    const service = configure((name, params) =>
+      name === 'listExpenses'
+        ? page([], params['paid_by_id'] === 'pe1' ? 3 : 0)
+        : page([{ person_id: 'pe1' }, { person_id: 'pe2' }]),
+    );
 
-    await service.loadAdvances('p1', 3);
+    await service.loadBalances('p1');
+    await service.loadPaidCounts('p1', ['pe1', 'pe2']);
 
-    expect(service.advancePage()).toBe(3);
-    expect(service.advanceTotal()).toBe(24);
-    expect(calls('listAdvances')[0]['offset']).toBe(20);
+    expect(service.paidCounts()).toEqual({ pe1: 3, pe2: 0 });
+    expect(calls('listExpenses').every((call) => call['limit'] === 1)).toBe(true);
+  });
+
+  it('names categories, archived ones included, for agreement payments', async () => {
+    const service = configure((name) =>
+      name === 'listCategories' ? [{ id: 'c1', name: 'Structure and exterior' }] : page([]),
+    );
+
+    await service.loadAll('p1');
+
+    expect(service.categoryNames().get('c1')).toBe('Structure and exterior');
+    expect(calls('listCategories')[0]['include_archived']).toBe(true);
+  });
+
+  it('loads every page of advances so each person card sees all of them', async () => {
+    const service = configure((_name, params) =>
+      params['offset'] === 0
+        ? { items: Array.from({ length: 100 }, (_, i) => ({ id: `ad${i}` })), total: 101 }
+        : { items: [{ id: 'ad100' }], total: 101 },
+    );
+
+    await service.loadAdvances('p1');
+
+    expect(service.advances().length).toBe(101);
+    expect(service.advanceTotal()).toBe(101);
+    expect(calls('listAdvances').map((call) => call['offset'])).toEqual([0, 100]);
   });
 
   it('reloads advances and balances after creating an advance', async () => {
@@ -285,25 +314,16 @@ describe('AgreementService', () => {
     expect(calls('listBalances').length).toBe(1);
   });
 
-  it('moves to the previous page when archiving the last advance on a page', async () => {
-    let rows: unknown[] = [{ id: 'ad1' }];
-    const service = configure((name) => {
-      if (name === 'listBalances') {
-        return page([]);
-      }
-      if (name === 'listAdvances') {
-        const result = page(rows, 10);
-        rows = [];
-        return result;
-      }
-      return undefined;
-    });
-    await service.loadAdvances('p1', 2);
+  it('reloads advances and balances after archiving an advance', async () => {
+    const service = configure((name) =>
+      name === 'listBalances' ? page([]) : name === 'listAdvances' ? page([]) : undefined,
+    );
 
     await service.archiveAdvance('p1', 'ad1');
 
-    const pages = calls('listAdvances').map((call) => call['offset']);
-    expect(pages).toEqual([10, 10, 0]);
+    expect(calls('archiveAdvance').length).toBe(1);
+    expect(calls('listAdvances').length).toBe(1);
+    expect(calls('listBalances').length).toBe(1);
   });
 
   it('clears cached state on project change', async () => {

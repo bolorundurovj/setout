@@ -36,6 +36,8 @@ export class BudgetService {
   private readonly presetState = signal<CategoryPresetRead[]>([]);
 
   private readonly tracker = new LoadTracker();
+  // Reloads after a change keep whichever view the last full load asked for.
+  private archivedShown = false;
   private readonly itemTracker = new KeyedLoadTracker();
 
   readonly budget = this.budgetState.asReadonly();
@@ -53,6 +55,7 @@ export class BudgetService {
 
   async load(projectId: string, includeArchived = false, quiet = false): Promise<void> {
     const requestId = this.tracker.start(quiet);
+    this.archivedShown = includeArchived;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -125,7 +128,7 @@ export class BudgetService {
       this.error.set(detailOf(e) ?? 'Could not add the category.');
       return false;
     }
-    await this.load(projectId, false, true);
+    await this.load(projectId, this.archivedShown, true);
     return true;
   }
 
@@ -133,7 +136,7 @@ export class BudgetService {
     this.error.set(null);
     try {
       await this.api.invoke(updateCategory, { category_id: categoryId, body: { name } });
-      await this.load(projectId, false, true);
+      await this.load(projectId, this.archivedShown, true);
       return true;
     } catch (e: unknown) {
       this.error.set(detailOf(e) ?? 'Could not rename the category.');
@@ -201,7 +204,7 @@ export class BudgetService {
       body: { description, budgeted_amount: budgetedAmount, cost_type: costType },
     });
     await Promise.all([
-      this.load(projectId, false, true),
+      this.load(projectId, this.archivedShown, true),
       includeArchived === null ? undefined : this.loadItems(categoryId, includeArchived, true),
     ]);
   }
@@ -218,7 +221,7 @@ export class BudgetService {
       body: { budgeted_amount: budgetedAmount },
     });
     await Promise.all([
-      this.load(projectId, false, true),
+      this.load(projectId, this.archivedShown, true),
       includeArchived === null ? undefined : this.loadItems(categoryId, includeArchived, true),
     ]);
   }
@@ -231,18 +234,23 @@ export class BudgetService {
   ): Promise<void> {
     await this.api.invoke(archiveBudgetItem, { item_id: itemId });
     await Promise.all([
-      this.load(projectId, false, true),
+      this.load(projectId, this.archivedShown, true),
       this.loadItems(categoryId, includeArchived, true),
     ]);
   }
 
-  async restoreItem(projectId: string, categoryId: string, itemId: string): Promise<boolean> {
+  async restoreItem(
+    projectId: string,
+    categoryId: string,
+    itemId: string,
+    includeArchived = true,
+  ): Promise<boolean> {
     this.error.set(null);
     try {
       await this.api.invoke(restoreBudgetItem, { item_id: itemId });
       await Promise.all([
-        this.load(projectId, false, true),
-        this.loadItems(categoryId, true, true),
+        this.load(projectId, this.archivedShown, true),
+        this.loadItems(categoryId, includeArchived, true),
       ]);
       return true;
     } catch (e: unknown) {
@@ -261,7 +269,7 @@ export class BudgetService {
     try {
       await this.api.invoke(deleteBudgetItem, { item_id: itemId });
       await Promise.all([
-        this.load(projectId, false, true),
+        this.load(projectId, this.archivedShown, true),
         this.loadItems(categoryId, includeArchived, true),
       ]);
       return true;

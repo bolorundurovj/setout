@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { DeliveryRead, ProjectRead } from '@setout/api-client';
-import { ToastService } from '../toast.service';
+import { provideRouter } from '@angular/router';
+import { ToastService, type ToastOptions } from '../toast.service';
 import type { RequestStatus } from '../ui/request-status';
 import { DeliveriesComponent } from './deliveries.component';
 import { DeliveryService } from './delivery.service';
@@ -63,6 +64,8 @@ describe('DeliveriesComponent', () => {
   let deleted: string[];
   let changed: Record<string, unknown>[];
   let pagesAsked: number[];
+  let added: Record<string, unknown>[];
+  let toasts: { message: string; options?: ToastOptions }[];
   let fixture: ComponentFixture<DeliveriesComponent>;
   const outstandingStatus = signal<RequestStatus>('ready');
 
@@ -79,6 +82,8 @@ describe('DeliveriesComponent', () => {
     deleted = [];
     changed = [];
     pagesAsked = [];
+    added = [];
+    toasts = [];
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [DeliveriesComponent],
@@ -87,6 +92,8 @@ describe('DeliveriesComponent', () => {
           provide: DeliveryService,
           useValue: {
             error: () => null,
+            expenseNames: () => ({ e1: '12 bags of cement plus delivery' }),
+            loadExpenseNames: async () => undefined,
             outstanding: () => outstanding,
             outstandingStatus: () => outstandingStatus(),
             received: () => received,
@@ -110,13 +117,29 @@ describe('DeliveriesComponent', () => {
             delete: async (id: string) => {
               deleted.push(id);
             },
+            saving: () => false,
+            expenseChoices: () => [],
+            expenseChoicesTotal: () => 0,
+            expenseChoicesLoading: () => false,
+            loadExpenseChoices: async () => undefined,
+            add: async (_projectId: string, body: Record<string, unknown>) => {
+              added.push(body);
+              return delivery({ id: 'd9' });
+            },
             update: async (id: string, body: Record<string, unknown>) => {
               changed.push({ id, ...body });
               return delivery({ id, description: String(body['description']) });
             },
           },
         },
-        { provide: ToastService, useValue: { show: () => undefined } },
+        provideRouter([]),
+        {
+          provide: ToastService,
+          useValue: {
+            show: (message: string, _type?: string, options?: ToastOptions) =>
+              toasts.push({ message, options }),
+          },
+        },
       ],
     });
     fixture = TestBed.createComponent(DeliveriesComponent);
@@ -192,15 +215,32 @@ describe('DeliveriesComponent', () => {
     expect(archived).toEqual(['d1']);
   });
 
-  it('restores the last archived delivery', async () => {
+  it('offers Undo in the archive toast, which restores the delivery', async () => {
     const component = render(deliveryList([delivery({ id: 'd1' })]));
     await component.archive(delivery({ id: 'd1', description: '17 bags' }));
-    expect(component.lastArchived()?.description).toBe('17 bags');
+    expect(toasts[0].options?.action?.label).toBe('Undo');
 
-    await component.restoreLastArchived();
+    toasts[0].options?.action?.run();
 
     expect(restored).toEqual(['d1']);
-    expect(component.lastArchived()).toBeNull();
+  });
+
+  it('tags an overdue delivery in danger colours and a future one in info colours', () => {
+    const component = render();
+    expect(component.dueTag(delivery({ is_overdue: true }))?.tone).toBe('danger');
+    expect(component.dueTag(delivery({ is_overdue: false }))?.tone).toBe('info');
+    expect(component.dueTag(delivery({ expected: null }))).toBeNull();
+  });
+
+  it('records a new delivery against a chosen expense', async () => {
+    const component = render();
+    component.openForm();
+    expect(component.drawerTitle()).toBe('New Delivery');
+    component.newExpenseId.set('e9');
+    component.newExpected.set('2027-01-02');
+    await component.saveNew();
+    expect(added).toEqual([{ expense_id: 'e9', description: null, expected: '2027-01-02' }]);
+    expect(component.adding()).toBe(false);
   });
 
   it('shows the expected date after the paid date', () => {
@@ -221,6 +261,14 @@ describe('DeliveriesComponent', () => {
     await component.deletePermanently(delivery({ id: 'd1', archived_at: '2026-08-16T00:00:00Z' }));
     expect(deleted).toEqual(['d1']);
     expect(component.pendingDelete()).toBeNull();
+  });
+
+  it('names the expense that paid for the delivery once it has loaded', () => {
+    const component = render(deliveryList([delivery({ id: 'a', expense_id: 'e1' })]));
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('paid with');
+    expect(text).toContain('12 bags of cement plus delivery');
+    expect(component.paidWith(delivery({ expense_id: 'unknown' }))).toBeNull();
   });
 
   it('shows a placeholder when the vendor is not recorded', () => {

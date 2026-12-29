@@ -1,252 +1,448 @@
-<div class="budget">
-  <div class="intro">
-    <div class="intro-text">
-      <h2 class="t-heading">Budget</h2>
-      <p class="prose">
-        The budget for {{ project().name }}. Set it before work starts. Every change records the
-        date it was made.
-      </p>
-    </div>
-    <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-      {{ archivedLabel() }}
-    </app-toggle>
-  </div>
-
-  @if (budget.error()) {
-    <p class="t-small error">{{ budget.error() }}</p>
-  }
-
-  <div class="add-category">
-    <app-combobox
-      [options]="availablePresets()"
-      [value]="newCategoryName()"
-      placeholder="Select a category or type your own"
-      (valueChange)="newCategoryName.set($event)"
-      (submitted)="addCategory()"
-    />
-    @if (parentOptions().length > 1) {
-      <app-option-picker
-        class="parent-picker"
-        label="Under"
-        [options]="parentOptions()"
-        [value]="newCategoryParent()"
-        (valueChange)="newCategoryParent.set($event)"
+<div class="split budget">
+  <div class="main-col categories">
+    <div class="top-row">
+      <app-combobox
+        class="new-category"
+        [options]="availablePresets()"
+        [value]="newCategoryName()"
+        placeholder="Choose a preset or type a category name"
+        (valueChange)="newCategoryName.set($event)"
+        (submitted)="addCategory()"
       />
+      <button
+        type="button"
+        class="btn2"
+        [disabled]="!newCategoryName().trim()"
+        (click)="addCategory()"
+      >
+        <app-icon name="plus" />
+        Add Category
+      </button>
+      <span class="spacer"></span>
+      <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
+        Show Archived
+      </app-toggle>
+    </div>
+
+    @if (budget.error()) {
+      <p class="banner danger" role="alert">{{ budget.error() }}</p>
     }
-    <app-button [disabled]="!newCategoryName().trim()" (pressed)="addCategory()"
-      >Save Category</app-button
-    >
+
+    @if (budget.categories().length === 0) {
+      @if (budget.status() === 'ready') {
+        <div class="card empty">
+          <p class="t-body">No categories yet.</p>
+          <p class="t-small">
+            Add a category for each part of the project you want to track, then give it budget
+            items.
+          </p>
+        </div>
+      } @else if (budget.status() !== 'error') {
+        <p class="t-small muted" role="status">Loading the budget…</p>
+      }
+    } @else {
+      @for (category of topLevel(); track category.id) {
+        <ng-container *ngTemplateOutlet="card; context: { $implicit: category }" />
+      }
+    }
   </div>
 
-  @if (budget.categories().length === 0) {
-    @if (budget.status() === 'ready') {
-      <div class="card">
-        <p class="t-body">No categories yet.</p>
-        <p class="t-small">Create categories for the parts of the project you want to track.</p>
+  <aside class="side-col side">
+    <section class="card total" aria-labelledby="budget-total-heading">
+      <h2 id="budget-total-heading" class="h2">Total Budget</h2>
+      <span class="total-figure num">{{ money(budget.budgetedTotal()) }}</span>
+      <div class="total-split">
+        <div class="total-cell">
+          <span class="lbl">Spent</span>
+          <span class="num strong">{{ money(spentTotal()) }}</span>
+        </div>
+        <div class="total-cell" [class.over]="overBudget()">
+          <span class="lbl">{{ overBudget() ? 'Over Budget' : 'Left' }}</span>
+          <span class="num strong">{{ money(remaining()) }}</span>
+        </div>
       </div>
-    } @else if (budget.status() !== 'error') {
-      <p class="t-small muted">Loading the budget…</p>
-    }
-  } @else {
-    <div class="table">
-      <div class="row head">
-        <span class="t-micro">Category</span>
-        <span class="t-micro right">Budgeted {{ project().currency_code }}</span>
-        <span class="t-micro right">Set On</span>
-        <span class="t-micro right">Changed</span>
-      </div>
+      <span class="sub">{{ totalsLine() }}</span>
+    </section>
 
-      @for (category of budget.categories(); track category.id) {
-        <div class="group">
-          <div class="row">
-            <button type="button" class="category-cell" (click)="toggleCategory(category)">
-              <span class="swatch"></span>
-              <span class="category-name">{{ category.name }}</span>
-              @if (category.is_group) {
-                <span class="t-micro">group</span>
-              }
-            </button>
+    <section class="card explainer">
+      <h2 class="explainer-title">Budgets and expenses stay separate</h2>
+      <p class="t-small">
+        Changing a budget never changes a recorded expense. Every change is kept in
+        <a [routerLink]="['/projects', project().id, 'activity']">Activity</a> with its old and new
+        amount.
+      </p>
+    </section>
+  </aside>
+</div>
 
-            @if (category.is_group) {
-              <span class="amount-readonly t-mono">{{ money(category.budgeted_amount) }}</span>
-            } @else {
-              <span class="amount">
-                <span class="amount-prefix t-mono">{{ symbol() }}</span>
-                <input
-                  class="amount-input t-mono"
-                  inputmode="decimal"
-                  [value]="draftFor(category.id)"
-                  [attr.aria-label]="'Budgeted amount for ' + category.name"
-                  (input)="onAmountInput(category.id, $event)"
-                  (blur)="commit(category)"
-                  (keyup.enter)="commit(category)"
-                />
-              </span>
+<ng-template #card let-category>
+  @let open = isOpen(category);
+  @let use = usage(category);
+  <section
+    class="card category"
+    [class.open]="open"
+    [class.archived]="category.archived_at"
+    [attr.aria-labelledby]="'cat-' + category.id"
+  >
+    <button
+      type="button"
+      class="category-head"
+      [attr.aria-expanded]="open"
+      [attr.aria-controls]="'cat-body-' + category.id"
+      [attr.aria-labelledby]="'cat-' + category.id"
+      [attr.aria-describedby]="'cat-sum-' + category.id"
+      (click)="toggleCategory(category)"
+    >
+      <span class="chevron" aria-hidden="true">
+        <app-icon [name]="open ? 'chevron-down' : 'chevron-right'" [size]="18" />
+      </span>
+      <span class="head-text">
+        <span class="category-name" [id]="'cat-' + category.id">{{ category.name }}</span>
+        <span class="sub" [id]="'cat-sum-' + category.id">
+          {{ summaryLine(category, open) }}
+          @if (category.archived_at) {
+            · Archived
+          }
+          <span class="visually-hidden">
+            · Budget {{ money(category.budgeted_amount) }}, {{ use.label }} used
+          </span>
+        </span>
+      </span>
+      <span class="head-figures" aria-hidden="true">
+        <span class="num head-amount">{{ money(category.budgeted_amount) }}</span>
+        <span class="usage">
+          <span class="meter thin">
+            <span
+              [class.over]="use.level === 'over'"
+              [class.near]="use.level === 'near'"
+              [style.width.%]="use.width"
+            ></span>
+          </span>
+          <span class="num pct" [class.over]="use.level === 'over'">{{ use.label }}</span>
+        </span>
+      </span>
+    </button>
+
+    @if (open) {
+      <div class="category-body" [id]="'cat-body-' + category.id">
+        @if (category.is_group) {
+          <div class="children">
+            @for (child of childrenOf(category); track child.id) {
+              <ng-container *ngTemplateOutlet="card; context: { $implicit: child }" />
             }
-
-            <span class="right t-mono muted">{{ setDate(category.id) }}</span>
-            <span class="right t-mono muted">{{ lastChangedDate(category.id) }}</span>
           </div>
-
-          @if (openCategory() === category.id && !category.is_group) {
-            <div class="items">
+        } @else {
+          @let draft = draftFor(category);
+          <table class="t items">
+            <thead>
+              <tr>
+                <th scope="col" class="c-name">Budget Item</th>
+                <th scope="col" class="c-type">Cost Type</th>
+                <th scope="col" class="c-amount r">Amount</th>
+                <th scope="col" class="c-actions r">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
               @for (item of itemsFor(category.id); track item.id) {
-                <div class="item" [class.archived]="item.archived_at">
-                  <span class="t-small">
-                    {{ item.description }}
-                    @if (item.cost_type) {
-                      <span class="tag t-mono">{{ item.cost_type }}</span>
-                    }
-                    @if (item.archived_at) {
-                      <span class="tag t-mono">archived</span>
-                    }
-                  </span>
-                  @if (editingItem() === item.id) {
-                    <label
-                      >Budgeted amount
+                <tr class="item" [class.archived]="item.archived_at">
+                  <td class="c-name">
+                    <span class="item-name">{{ item.description }}</span>
+                    <span class="sub">
+                      {{ itemDates(item) }}
+                      @if (item.archived_at) {
+                        · Archived
+                      }
+                    </span>
+                  </td>
+                  <td class="c-type muted">{{ costTypeLabel(item) }}</td>
+                  <td class="c-amount r num">
+                    @if (editingItem() === item.id) {
+                      <label class="visually-hidden" [for]="'edit-' + item.id"
+                        >Budgeted amount</label
+                      >
                       <input
-                        class="amount-input t-mono"
+                        class="in num sm-in amount-in"
                         inputmode="decimal"
+                        [id]="'edit-' + item.id"
                         [value]="editAmount()"
-                        (input)="editAmount.set(asValue($event))"
+                        (input)="editAmount.set(value($event))"
                         (keyup.enter)="saveEdit(item)"
-                    /></label>
-                  } @else {
-                    <span class="right t-mono muted">{{ money(item.budgeted_amount) }}</span>
-                  }
-                  <span class="item-actions">
-                    @if (!item.archived_at) {
-                      @if (editingItem() === item.id) {
-                        <button type="button" [disabled]="savingEdit()" (click)="saveEdit(item)">
+                        (keyup.escape)="editingItem.set(null)"
+                      />
+                    } @else {
+                      <span class="strong">{{ money(item.budgeted_amount) }}</span>
+                    }
+                  </td>
+                  <td class="c-actions r">
+                    <span class="row-actions">
+                      @if (item.archived_at) {
+                        @if (pendingDelete() === item.id) {
+                          <input
+                            appDeleteConfirm
+                            class="in sm-in delete-input"
+                            [value]="deleteConfirmationText()"
+                            (input)="deleteConfirmationText.set(value($event))"
+                          />
+                          <button
+                            type="button"
+                            class="link danger"
+                            [disabled]="!canConfirmDelete()"
+                            (click)="deleteItemPermanently(category, item.id)"
+                          >
+                            Delete
+                          </button>
+                          <button type="button" class="link" (click)="cancelDelete()">
+                            Cancel
+                          </button>
+                        } @else {
+                          <button type="button" class="link" (click)="changesFor.set(item)">
+                            History
+                          </button>
+                          <button
+                            type="button"
+                            class="link"
+                            (click)="restoreItem(category, item.id)"
+                          >
+                            Restore
+                          </button>
+                          <button
+                            type="button"
+                            class="link danger"
+                            (click)="requestDelete(item.id)"
+                          >
+                            Delete
+                          </button>
+                        }
+                      } @else if (editingItem() === item.id) {
+                        <button
+                          type="button"
+                          class="link"
+                          [disabled]="savingEdit()"
+                          (click)="saveEdit(item)"
+                        >
                           Save
                         </button>
                         <button
                           type="button"
+                          class="link quiet"
                           [disabled]="savingEdit()"
                           (click)="editingItem.set(null)"
                         >
                           Cancel
                         </button>
                       } @else {
-                        <button type="button" class="link-action t-mono" (click)="startEdit(item)">
+                        <button
+                          type="button"
+                          class="link"
+                          [attr.aria-label]="'Edit ' + item.description"
+                          (click)="startEdit(item)"
+                        >
                           Edit
                         </button>
-                      }
-                    }
-                    <button type="button" class="link-action t-mono" (click)="showChanges(item)">
-                      Change History
-                    </button>
-                    @if (item.archived_at) {
-                      @if (pendingDelete() === item.id) {
-                        <span class="confirm-inline">
-                          <input
-                            appDeleteConfirm
-                            class="input-field delete-input"
-                            [value]="deleteConfirmationText()"
-                            (input)="deleteConfirmationText.set(value($event))"
-                          />
-                          <button
-                            type="button"
-                            class="link-action t-mono danger-link"
-                            [disabled]="!canConfirmDelete()"
-                            (click)="deleteItemPermanently(category, item.id)"
-                          >
-                            Delete
-                          </button>
-                          <button type="button" class="link-action t-mono" (click)="cancelDelete()">
-                            Cancel
-                          </button>
-                        </span>
-                      } @else {
                         <button
                           type="button"
-                          class="link-action t-mono"
-                          (click)="restoreItem(category, item.id)"
+                          class="link"
+                          [attr.aria-label]="'Change History for ' + item.description"
+                          (click)="changesFor.set(item)"
                         >
-                          Restore
+                          History
                         </button>
                         <button
                           type="button"
-                          class="link-action t-mono danger-link"
-                          (click)="requestDelete(item.id)"
+                          class="link quiet"
+                          [attr.aria-label]="'Archive ' + item.description"
+                          (click)="archiveItem(category, item)"
                         >
-                          Delete
+                          Archive
                         </button>
                       }
+                    </span>
+                  </td>
+                </tr>
+              } @empty {
+                <tr class="note">
+                  <td colspan="4" class="sub">
+                    @if (category.archived_at) {
+                      Restore the category to see its budget items.
                     } @else {
-                      <app-archive-confirm
-                        text="Archive"
-                        (confirmed)="archiveItem(category, item.id)"
-                      />
+                      @switch (budget.itemStatus(category.id)) {
+                        @case ('ready') {
+                          No budget items yet.
+                        }
+                        @case ('error') {
+                          <span class="field-error">Could not load the budget items.</span>
+                        }
+                        @default {
+                          Loading budget items…
+                        }
+                      }
                     }
-                  </span>
-                </div>
+                  </td>
+                </tr>
               }
-              @if (itemsFor(category.id).length === 0) {
-                @switch (budget.itemStatus(category.id)) {
-                  @case ('ready') {
-                    <p class="t-small muted">No budget items yet.</p>
-                  }
-                  @case ('error') {
-                    <p class="t-small error">Could not load the budget items.</p>
-                  }
-                  @default {
-                    <p class="t-small muted">Loading budget items…</p>
-                  }
-                }
+              @if (!category.archived_at) {
+                <tr class="add-row">
+                  <td class="c-name">
+                    <input
+                      class="in sm-in"
+                      aria-label="Budget item description"
+                      [placeholder]="
+                        itemCountOf(category.id) === 0
+                          ? category.name
+                          : 'New budget item, e.g. Roofing labour'
+                      "
+                      [value]="draft.description"
+                      (input)="setDraft(category, 'description', value($event))"
+                      (keyup.enter)="addItem(category)"
+                    />
+                  </td>
+                  <td class="c-type">
+                    <select
+                      class="in sm-in"
+                      aria-label="Cost type"
+                      [value]="draft.costType"
+                      (change)="setDraft(category, 'costType', value($event))"
+                    >
+                      @for (option of costTypes; track option.value) {
+                        <option [value]="option.value" [selected]="option.value === draft.costType">
+                          {{ option.label }}
+                        </option>
+                      }
+                    </select>
+                  </td>
+                  <td class="c-amount">
+                    <input
+                      class="in num sm-in amount-in"
+                      inputmode="decimal"
+                      aria-label="Budgeted amount for this item"
+                      [placeholder]="symbol() + '0'"
+                      [value]="draft.amount"
+                      (input)="setDraft(category, 'amount', value($event))"
+                      (keyup.enter)="addItem(category)"
+                    />
+                  </td>
+                  <td class="c-actions r">
+                    <button
+                      type="button"
+                      class="btn sm"
+                      [disabled]="!canAddItem(category)"
+                      (click)="addItem(category)"
+                    >
+                      Add Item
+                    </button>
+                  </td>
+                </tr>
               }
+            </tbody>
+          </table>
+          @if (addingTo() === category.id && itemAmount().trim()) {
+            <app-money-hint
+              class="hint"
+              [value]="itemAmount()"
+              [code]="project().currency_code"
+              [exponent]="project().currency_exponent"
+            />
+          }
+        }
 
-              <div class="add-item">
+        @if (subcategoryFor() === category.id) {
+          <div class="inline-form">
+            <label class="visually-hidden" [for]="'sub-' + category.id">Subcategory name</label>
+            <input
+              class="in sm-in"
+              [id]="'sub-' + category.id"
+              placeholder="Subcategory name"
+              [value]="subcategoryName()"
+              (input)="subcategoryName.set(value($event))"
+              (keyup.enter)="addSubcategory(category)"
+              (keyup.escape)="subcategoryFor.set(null)"
+            />
+            <button
+              type="button"
+              class="btn sm"
+              [disabled]="!subcategoryName().trim()"
+              (click)="addSubcategory(category)"
+            >
+              Add Subcategory
+            </button>
+            <button type="button" class="link" (click)="subcategoryFor.set(null)">Cancel</button>
+          </div>
+        }
+
+        @if (renaming() === category.id) {
+          <div class="inline-form">
+            <label class="visually-hidden" [for]="'rename-' + category.id">Category name</label>
+            <input
+              class="in sm-in"
+              [id]="'rename-' + category.id"
+              [value]="renameText()"
+              (input)="renameText.set(value($event))"
+              (keyup.enter)="rename(category)"
+              (keyup.escape)="renaming.set(null)"
+            />
+            <button
+              type="button"
+              class="btn sm"
+              [disabled]="!renameText().trim()"
+              (click)="rename(category)"
+            >
+              Save Name
+            </button>
+            <button type="button" class="link" (click)="renaming.set(null)">Cancel</button>
+          </div>
+        }
+
+        <div class="category-foot">
+          @if (category.archived_at) {
+            @if (pendingDelete() === category.id) {
+              <span class="confirm-inline">
                 <input
-                  class="input-field"
-                  type="text"
-                  placeholder="Item description"
-                  aria-label="Budget item description"
-                  [value]="itemDescription()"
-                  (input)="itemDescription.set(asValue($event))"
+                  appDeleteConfirm
+                  class="in sm-in delete-input"
+                  [value]="deleteConfirmationText()"
+                  (input)="deleteConfirmationText.set(value($event))"
                 />
-                <span class="amount">
-                  <span class="amount-prefix t-mono">{{ symbol() }}</span>
-                  <input
-                    class="amount-input t-mono"
-                    inputmode="decimal"
-                    aria-label="Budgeted amount for this item"
-                    [value]="itemAmount()"
-                    (input)="itemAmount.set(asValue($event))"
-                    (keyup.enter)="addItem(category)"
-                  />
-                </span>
-                <app-chip-group
-                  class="cost-type-choice"
-                  [chips]="costTypes"
-                  [value]="itemCostType()"
-                  label="Cost Type"
-                  (valueChange)="itemCostType.set($event)"
-                />
-                <app-button [disabled]="!canAddItem()" (pressed)="addItem(category)">
-                  + Budget Item
-                </app-button>
-              </div>
-              <app-money-hint
-                [value]="itemAmount()"
-                [code]="project().currency_code"
-                [exponent]="project().currency_exponent"
-              />
-            </div>
+                <button
+                  type="button"
+                  class="link danger"
+                  [disabled]="!canConfirmDelete()"
+                  (click)="deleteCategoryPermanently(category)"
+                >
+                  Delete Permanently
+                </button>
+                <button type="button" class="link" (click)="cancelDelete()">Cancel</button>
+              </span>
+            } @else {
+              <button type="button" class="link" (click)="restoreCategory(category)">
+                Restore Category
+              </button>
+              <span class="spacer"></span>
+              <button type="button" class="link danger" (click)="requestDelete(category.id)">
+                Delete Permanently
+              </button>
+            }
+          } @else {
+            <button type="button" class="link" (click)="startSubcategory(category)">
+              <app-icon name="plus" [size]="14" />
+              Add Subcategory
+            </button>
+            <button type="button" class="link" (click)="startRename(category)">Rename</button>
+            <a
+              class="link"
+              [routerLink]="['/projects', project().id, 'expenses']"
+              [queryParams]="{ category: category.id }"
+              >View Expenses</a
+            >
+            <span class="spacer"></span>
+            <button type="button" class="link quiet" (click)="archiveCategory(category)">
+              Archive Category
+            </button>
           }
         </div>
-      }
-
-      <div class="row total">
-        <span class="total-label">Budgeted Total</span>
-        <span class="right t-mono total-figure">{{ budgetedTotal() }}</span>
-        <span class="right t-mono muted">{{
-          budget.categories().length | count: 'category' : 'categories'
-        }}</span>
       </div>
-    </div>
-  }
-</div>
+    }
+  </section>
+</ng-template>
 
 <app-drawer
   [open]="changesFor() !== null"

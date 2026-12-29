@@ -1,27 +1,221 @@
-<div class="agreements">
-  <div class="intro">
-    <div class="intro-text">
-      <h2 class="t-heading">Agreements</h2>
-      <p class="prose">Track agreed amounts and the expenses assigned to each agreement.</p>
+<div class="section-head">
+  <div class="section-titles">
+    <h2 id="commitments-agreements" class="h2">Agreements</h2>
+    <p class="sub">Work agreed with a vendor for a fixed amount, paid in instalments</p>
+  </div>
+  <button type="button" class="btn2 sm" (click)="openForm()">
+    <app-icon name="plus" [size]="14" />
+    New Agreement
+  </button>
+</div>
+
+@if (agreements.error()) {
+  <p class="banner danger t-small" role="alert">{{ agreements.error() }}</p>
+}
+
+@if (agreements.agreements().length === 0) {
+  @if (agreements.status() === 'ready') {
+    <div class="card empty">
+      <p class="t-body">No agreements yet.</p>
+      <p class="t-small">Create an agreement, then record its payments.</p>
     </div>
-    <div class="intro-actions">
-      <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-        {{ archivedLabel() }}
-      </app-toggle>
-      @if (!adding()) {
-        <app-button (pressed)="openForm()">New Agreement</app-button>
-      }
-    </div>
+  } @else if (agreements.status() !== 'error') {
+    <p class="t-small muted" role="status">Loading agreements…</p>
+  }
+} @else {
+  <div class="list">
+    @for (agreement of agreements.agreements(); track agreement.id) {
+      <article
+        class="card commit agreement"
+        [class.archived]="agreement.archived_at"
+        [attr.aria-label]="agreement.vendor_name + ', ' + agreement.description"
+      >
+        <div class="agreement-top">
+          <div class="commit-titles">
+            <h3 class="commit-title">{{ agreement.description }}</h3>
+            <span class="sub">
+              <a [routerLink]="['/vendors', agreement.vendor_id]">{{ agreement.vendor_name }}</a>
+              @if (categoryOf(agreement.id); as category) {
+                &middot; {{ category }}
+              }
+              &middot; {{ expensesFor(agreement.id).length | count: 'payment' }}
+            </span>
+          </div>
+          @if (agreement.archived_at) {
+            <span class="tag">Archived</span>
+          } @else if (settled(agreement)) {
+            <span class="tag ok">Paid in Full</span>
+          } @else if (overpaid(agreement)) {
+            <span class="tag danger">Overpaid</span>
+          }
+          <dl class="figures">
+            <div>
+              <dt class="lbl">Agreed</dt>
+              <dd class="num">{{ money(agreement.agreed_amount) }}</dd>
+            </div>
+            <div>
+              <dt class="lbl">Paid</dt>
+              <dd class="num">{{ money(agreement.paid_amount) }}</dd>
+            </div>
+            <div>
+              <dt class="lbl">{{ overpaid(agreement) ? 'Overpaid' : 'Remaining' }}</dt>
+              <dd class="num remaining" [class.over]="overpaid(agreement)">
+                {{
+                  money(overpaid(agreement) ? -agreement.balance_amount : agreement.balance_amount)
+                }}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="meter" role="img" [attr.aria-label]="paidLabel(agreement)">
+          <span [class.over]="overpaid(agreement)" [style.width.%]="paidPercent(agreement)"></span>
+        </div>
+
+        <details class="payments" [open]="expensesFor(agreement.id).length <= 6">
+          <summary>Payments</summary>
+          @if (expensesFor(agreement.id).length === 0) {
+            <p class="t-small muted no-payments">No payments recorded for this agreement yet.</p>
+          } @else {
+            <table class="t">
+              <thead>
+                <tr>
+                  <th scope="col">Expense</th>
+                  <th scope="col">Date</th>
+                  <th scope="col" class="r">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (expense of expensesFor(agreement.id); track expense.id) {
+                  <tr>
+                    <td class="pay-desc">
+                      <a
+                        [routerLink]="['/projects', project().id, 'expenses']"
+                        [queryParams]="{ expense: expense.id }"
+                        >{{ expense.description }}</a
+                      >
+                    </td>
+                    <td class="num muted pay-date">{{ formatDate(expense.spent_on) }}</td>
+                    <td class="num r pay-amount">{{ money(expense.amount) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </details>
+
+        <div class="commit-foot">
+          @if (agreement.archived_at) {
+            @if (pendingDelete() === agreement.id) {
+              <span class="confirm-delete">
+                <span class="t-small error-text">Type DELETE to confirm:</span>
+                <input
+                  appDeleteConfirm
+                  class="in delete-input"
+                  [value]="deleteConfirmationText()"
+                  (input)="deleteConfirmationText.set(value($event))"
+                />
+                <button
+                  type="button"
+                  class="btn-danger sm"
+                  [disabled]="!canConfirmDelete()"
+                  (click)="deletePermanently(agreement)"
+                >
+                  Delete
+                </button>
+                <button type="button" class="btn2 sm" (click)="cancelDelete()">Cancel</button>
+              </span>
+            } @else {
+              <button
+                type="button"
+                class="btn2 sm"
+                [attr.aria-label]="'Details for the agreement with ' + agreement.vendor_name"
+                (click)="openFiles(agreement.id)"
+              >
+                Details
+              </button>
+              <button
+                type="button"
+                class="btn2 sm"
+                [attr.aria-label]="'Restore the agreement with ' + agreement.vendor_name"
+                (click)="restore(agreement.id)"
+              >
+                Restore
+              </button>
+              <span class="spacer"></span>
+              <button
+                type="button"
+                class="btn-danger sm"
+                [attr.aria-label]="'Delete the agreement with ' + agreement.vendor_name"
+                (click)="requestDelete(agreement.id)"
+              >
+                Delete
+              </button>
+            }
+          } @else {
+            <button type="button" class="btn sm" (click)="startExpense(agreement.id)">
+              <app-icon name="plus" [size]="14" />
+              Record Payment
+            </button>
+            <button
+              type="button"
+              class="btn2 sm"
+              [attr.aria-label]="'Edit the agreement with ' + agreement.vendor_name"
+              (click)="startEdit(agreement)"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              class="btn2 sm"
+              [attr.aria-label]="'Attachments for the agreement with ' + agreement.vendor_name"
+              (click)="openFiles(agreement.id)"
+            >
+              <app-icon name="upload" [size]="14" />
+              Attachments
+              @if (agreement.attachment_count) {
+                <span class="num muted-sm">{{ agreement.attachment_count }}</span>
+              }
+            </button>
+            <span class="spacer"></span>
+            <button
+              type="button"
+              class="link quiet"
+              [attr.aria-label]="'Archive the agreement with ' + agreement.vendor_name"
+              (click)="archive(agreement)"
+            >
+              Archive
+            </button>
+          }
+        </div>
+      </article>
+    }
   </div>
 
-  @if (agreements.error()) {
-    <p class="t-small error">{{ agreements.error() }}</p>
+  <div
+    class="sentinel"
+    [appInfiniteScrollDisabled]="!agreements.hasMore()"
+    (appInfiniteScroll)="loadMore()"
+  ></div>
+  @if (agreements.hasMore()) {
+    <p class="t-small muted more">Loading more…</p>
+  } @else if (agreements.agreementTotal() > 1) {
+    <p class="t-small muted more">
+      All {{ agreements.agreementTotal() | count: 'agreement' }} shown.
+    </p>
   }
+}
 
+<app-drawer
+  [open]="drawerOpen()"
+  [title]="drawerTitle()"
+  [subtitle]="drawerSubtitle()"
+  (closeRequested)="closeDrawer()"
+>
   @if (adding()) {
-    <div class="panel">
+    <div class="form">
       <div class="field">
-        <span class="t-micro">Vendor</span>
+        <span>Vendor</span>
         <app-option-picker
           label="Vendor"
           [options]="vendorOptions()"
@@ -35,25 +229,24 @@
           (loadMore)="vendors.loadMoreChoices()"
         />
       </div>
-      <div class="field">
-        <label class="t-micro" for="agreement-description">Description</label>
+      <label class="field">
+        Description
         <input
-          id="agreement-description"
-          class="input-field"
+          class="in"
           type="text"
           placeholder="Blockwork"
           [value]="description()"
           (input)="description.set(value($event))"
         />
-      </div>
+      </label>
       <div class="field">
-        <label class="t-micro" for="agreement-amount">Agreed Amount</label>
-        <span class="amount">
-          <span class="amount-prefix t-mono">{{ symbol() }}</span>
+        <label for="agreement-amount">Agreed Amount</label>
+        <span class="money-in">
+          <span class="prefix">{{ symbol() }}</span>
           <input
             id="agreement-amount"
-            class="amount-input t-mono"
             inputmode="decimal"
+            [attr.aria-invalid]="amountInvalid(agreedAmount())"
             [value]="agreedAmount()"
             (input)="agreedAmount.set(value($event))"
             (keyup.enter)="save()"
@@ -72,457 +265,106 @@
         </app-button>
       </div>
     </div>
-  }
-
-  @if (agreements.agreements().length === 0) {
-    @if (agreements.status() === 'ready') {
-      <div class="card">
-        <p class="t-body">No agreements yet.</p>
-        <p class="t-small">Create an agreement, then assign its expenses.</p>
-      </div>
-    } @else if (agreements.status() !== 'error') {
-      <p class="t-small muted">Loading agreements…</p>
-    }
-  } @else {
-    @for (agreement of agreements.agreements(); track agreement.id) {
-      <article class="agreement" [class.archived]="agreement.archived_at">
-        <div class="agreement-head">
-          <div class="titles">
-            @if (editing() === agreement.id) {
-              <div class="edit-fields">
-                <input
-                  class="input-field"
-                  type="text"
-                  [attr.aria-label]="'Description of the agreement with ' + agreement.vendor_name"
-                  [value]="editDescription()"
-                  (input)="editDescription.set(value($event))"
-                />
-                <span class="amount">
-                  <span class="amount-prefix t-mono">{{ symbol() }}</span>
-                  <input
-                    class="amount-input t-mono"
-                    inputmode="decimal"
-                    aria-label="Agreed Amount"
-                    [attr.aria-invalid]="amountInvalid(editAgreed())"
-                    [title]="amountHint(editAgreed())"
-                    [value]="editAgreed()"
-                    (input)="editAgreed.set(value($event))"
-                    (keyup.enter)="saveEdit(agreement)"
-                  />
-                </span>
-                <app-button [disabled]="!canSaveEdit()" (pressed)="saveEdit(agreement)">
-                  Save
-                </app-button>
-                <app-button variant="secondary" (pressed)="cancelEdit()">Cancel</app-button>
-              </div>
-            } @else {
-              <h3 class="agreement-name">
-                {{ agreement.vendor_name }} &middot; {{ agreement.description }}
-              </h3>
-            }
-            <span class="t-mono project-name">{{ project().name }}</span>
-          </div>
-
-          <div class="figures">
-            <div class="figure">
-              <span class="t-micro">Agreed Amount {{ symbol() }}</span>
-              <span class="figure-value t-mono">{{ formatAmount(agreement.agreed_amount) }}</span>
-            </div>
-            <div class="figure">
-              <span class="t-micro">Paid {{ symbol() }}</span>
-              <span class="figure-value t-mono">{{ formatAmount(agreement.paid_amount) }}</span>
-            </div>
-            <div class="figure">
-              <span class="t-micro">Balance {{ symbol() }}</span>
-              <span class="figure-value t-mono balance">{{
-                formatAmount(agreement.balance_amount)
-              }}</span>
-            </div>
-          </div>
-
-          <div class="meter">
-            <span class="meter-paid" [style.width.%]="paidPercent(agreement)"></span>
-          </div>
-        </div>
-
-        @if (editing() === agreement.id && editingParent(); as parent) {
-          <app-attachments class="attachments" [parent]="parent" />
-          <app-change-history
-            class="changes"
-            [target]="{ entity: 'agreement', id: parent.id }"
-            [exponent]="project().currency_exponent"
+  } @else if (drawerAgreement(); as agreement) {
+    @if (editing()) {
+      <div class="form">
+        <label class="field">
+          Description
+          <input
+            class="in"
+            type="text"
+            [value]="editDescription()"
+            (input)="editDescription.set(value($event))"
           />
-        } @else if (inspecting() === agreement.id && inspectingParent(); as parent) {
-          <app-attachments
-            class="attachments"
-            [parent]="parent"
-            [readonly]="true"
-            [initialIncludeArchived]="true"
-          />
-          <app-change-history
-            class="changes"
-            [target]="{ entity: 'agreement', id: parent.id }"
-            [exponent]="project().currency_exponent"
-          />
-        }
-
-        <div class="agreement-expenses">
-          @for (expense of expensesFor(agreement.id); track expense.id) {
-            <div class="expense">
-              <span class="t-mono date">{{ formatDate(expense.spent_on) }}</span>
-              <span class="t-small description">{{ expense.description }}</span>
-              <span class="t-mono paid">{{ formatAmount(expense.amount) }}</span>
-            </div>
-          }
-          @if (expensesFor(agreement.id).length === 0) {
-            <div class="expense">
-              <span></span>
-              <span class="t-small description">No expenses assigned to this agreement.</span>
-              <span></span>
-            </div>
-          }
-
-          <div class="expense balance-row">
-            <span></span>
-            <span class="balance-label">Balance</span>
-            <span class="t-mono paid balance">{{ formatAmount(agreement.balance_amount) }}</span>
-          </div>
-
-          <div class="agreement-actions">
-            @if (agreement.archived_at) {
-              <span class="t-small hint">Archived. Its expenses are unchanged.</span>
-              @if (pendingDelete() === agreement.id) {
-                <span class="confirm-inline">
-                  <input
-                    appDeleteConfirm
-                    class="input-field delete-input"
-                    [value]="deleteConfirmationText()"
-                    (input)="deleteConfirmationText.set(value($event))"
-                  />
-                  <button
-                    type="button"
-                    class="link-action archive-action"
-                    [disabled]="!canConfirmDelete()"
-                    (click)="deletePermanently(agreement)"
-                  >
-                    Delete
-                  </button>
-                  <button type="button" class="link-action" (click)="cancelDelete()">Cancel</button>
-                </span>
-              } @else {
-                <button
-                  type="button"
-                  class="link-action"
-                  [attr.aria-label]="'Details for the agreement with ' + agreement.vendor_name"
-                  (click)="toggleInspect(agreement.id)"
-                >
-                  {{ inspecting() === agreement.id ? 'Hide Details' : 'Details' }}
-                </button>
-                <button
-                  type="button"
-                  class="link-action"
-                  [attr.aria-label]="'Restore the agreement with ' + agreement.vendor_name"
-                  (click)="restore(agreement.id)"
-                >
-                  Restore
-                </button>
-                <button
-                  type="button"
-                  class="link-action archive-action"
-                  [attr.aria-label]="'Delete the agreement with ' + agreement.vendor_name"
-                  (click)="requestDelete(agreement.id)"
-                >
-                  Delete
-                </button>
-              }
-            } @else if (expenseAgreementId() === agreement.id) {
-              <label
-                >Date paid
-                <input type="date" [value]="expenseDate()" (input)="expenseDate.set(value($event))"
-              /></label>
-              <span class="amount">
-                <span class="amount-prefix t-mono">{{ symbol() }}</span>
-                <input
-                  class="amount-input t-mono"
-                  inputmode="decimal"
-                  aria-label="Amount paid"
-                  [attr.aria-invalid]="amountInvalid(expenseAmount())"
-                  [title]="amountHint(expenseAmount())"
-                  [value]="expenseAmount()"
-                  (input)="expenseAmount.set(value($event))"
-                  (keyup.enter)="saveExpense(agreement)"
-                />
-              </span>
-              <app-button
-                [disabled]="!canSaveExpense()"
-                [loading]="expenses.saving()"
-                (pressed)="saveExpense(agreement)"
-              >
-                Save Expense
-              </app-button>
-              <app-button variant="secondary" (pressed)="cancelExpense()">Cancel</app-button>
-            } @else {
-              <app-button (pressed)="startExpense(agreement.id)">New Expense</app-button>
-              <button
-                type="button"
-                class="link-action"
-                [attr.aria-label]="'Edit the agreement with ' + agreement.vendor_name"
-                (click)="startEdit(agreement)"
-              >
-                Edit
-              </button>
-              <span class="t-small hint"> Saves an expense assigned to this agreement. </span>
-              <app-archive-confirm
-                text="Archive"
-                [label]="'Archive the agreement with ' + agreement.vendor_name"
-                (confirmed)="archive(agreement.id)"
-              />
-            }
-          </div>
-        </div>
-      </article>
-    }
-
-    <div
-      class="sentinel"
-      [appInfiniteScrollDisabled]="!agreements.hasMore()"
-      (appInfiniteScroll)="loadMore()"
-    >
-      @if (agreements.hasMore()) {
-        <span class="t-small muted">Loading more…</span>
-      } @else {
-        <span class="t-small muted"
-          >All {{ agreements.agreementTotal() | count: 'agreement' }} shown.</span
-        >
-      }
-    </div>
-  }
-
-  <section class="block">
-    <div class="intro">
-      <div class="intro-text">
-        <h2 class="t-heading">Advances</h2>
-        <p class="prose">
-          Balance = advances − expenses paid by this person. Positive: they hold unspent money.
-          Negative: you owe them.
-        </p>
-      </div>
-      @if (!addingAdvance()) {
-        <app-button variant="secondary" (pressed)="addingAdvance.set(true)">
-          New Advance
-        </app-button>
-      }
-    </div>
-
-    @if (addingAdvance()) {
-      <div class="panel">
+        </label>
         <div class="field">
-          <span class="t-micro">Person</span>
-          <app-option-picker
-            label="Person"
-            [options]="personOptions()"
-            [value]="personId()"
-            [serverFilter]="true"
-            [total]="people.choicesTotal()"
-            [hasMore]="people.choicesHasMore()"
-            [loading]="people.choicesLoading()"
-            (valueChange)="personId.set($event)"
-            (searchChange)="people.loadChoices($event)"
-            (loadMore)="people.loadMoreChoices()"
-          />
-        </div>
-        <div class="field">
-          <label class="t-micro" for="advance-amount">Amount</label>
-          <span class="amount">
-            <span class="amount-prefix t-mono">{{ symbol() }}</span>
+          <label for="agreement-edit-amount">Agreed Amount</label>
+          <span class="money-in">
+            <span class="prefix">{{ symbol() }}</span>
             <input
-              id="advance-amount"
-              class="amount-input t-mono"
+              id="agreement-edit-amount"
               inputmode="decimal"
-              [value]="advanceAmount()"
-              (input)="advanceAmount.set(value($event))"
-              (keyup.enter)="saveAdvance()"
+              [attr.aria-invalid]="amountInvalid(editAgreed())"
+              [value]="editAgreed()"
+              (input)="editAgreed.set(value($event))"
+              (keyup.enter)="saveEdit(agreement)"
             />
           </span>
           <app-money-hint
-            [value]="advanceAmount()"
+            [value]="editAgreed()"
             [code]="project().currency_code"
             [exponent]="project().currency_exponent"
           />
         </div>
         <div class="form-actions">
-          <app-button variant="secondary" (pressed)="addingAdvance.set(false)">Cancel</app-button>
+          <app-button variant="secondary" (pressed)="cancelEdit()">Cancel</app-button>
           <app-button
-            [disabled]="!canSaveAdvance()"
+            [disabled]="!canSaveEdit()"
             [loading]="agreements.saving()"
-            (pressed)="saveAdvance()"
+            (pressed)="saveEdit(agreement)"
           >
-            Save Advance
+            Save
+          </app-button>
+        </div>
+      </div>
+    } @else if (expenseAgreementId()) {
+      <div class="form">
+        <p class="t-small muted">
+          Saves an expense of {{ agreement.description }} assigned to this agreement. Remaining
+          before this payment: {{ money(agreement.balance_amount) }}.
+        </p>
+        <label class="field">
+          Date Paid
+          <input
+            class="in"
+            type="date"
+            [value]="expenseDate()"
+            (input)="expenseDate.set(value($event))"
+          />
+        </label>
+        <div class="field">
+          <label for="agreement-payment-amount">Amount Paid</label>
+          <span class="money-in">
+            <span class="prefix">{{ symbol() }}</span>
+            <input
+              id="agreement-payment-amount"
+              inputmode="decimal"
+              [attr.aria-invalid]="amountInvalid(expenseAmount())"
+              [value]="expenseAmount()"
+              (input)="expenseAmount.set(value($event))"
+              (keyup.enter)="saveExpense(agreement)"
+            />
+          </span>
+          <app-money-hint
+            [value]="expenseAmount()"
+            [code]="project().currency_code"
+            [exponent]="project().currency_exponent"
+          />
+        </div>
+        <div class="form-actions">
+          <app-button variant="secondary" (pressed)="cancelExpense()">Cancel</app-button>
+          <app-button
+            [disabled]="!canSaveExpense()"
+            [loading]="expenses.saving()"
+            (pressed)="saveExpense(agreement)"
+          >
+            Save Payment
           </app-button>
         </div>
       </div>
     }
-
-    @if (agreements.balances().length === 0) {
-      @if (agreements.balancesStatus() === 'ready') {
-        <div class="card">
-          <p class="t-body">No advances yet.</p>
-          <p class="t-small">Record an advance, or select Paid By when recording an expense.</p>
-        </div>
-      } @else if (agreements.balancesStatus() === 'error') {
-        <p class="t-small error">Could not load the advances.</p>
-      } @else {
-        <p class="t-small muted">Loading advances…</p>
-      }
-    } @else {
-      <div class="table balances">
-        <div class="row head">
-          <span class="t-micro">Person</span>
-          <span class="t-micro right">Advanced</span>
-          <span class="t-micro right">Spent</span>
-          <span class="t-micro right">Balance</span>
-        </div>
-        @for (balance of balanceRows(); track balance.person_id) {
-          <div class="row">
-            <span class="main">
-              <span class="vendor">{{ balance.person_name }}</span>
-              <span class="t-small">
-                {{ balanceDirection(balance.balance_amount) }}
-                {{
-                  money(
-                    balance.balance_amount < 0 ? -balance.balance_amount : balance.balance_amount
-                  )
-                }}
-              </span>
-            </span>
-            <span class="right t-mono muted">{{ money(balance.advanced_amount) }}</span>
-            <span class="right t-mono muted">{{ money(balance.spent_amount) }}</span>
-            <span class="right t-mono cell-figure" [class.negative]="balance.balance_amount < 0">
-              {{ money(balance.balance_amount) }}
-            </span>
-          </div>
-        }
+    @if (drawerParent(); as parent) {
+      <div class="drawer-section" [class.first]="inspecting()">
+        <app-attachments
+          [parent]="parent"
+          [readonly]="!!agreement.archived_at"
+          [initialIncludeArchived]="!!agreement.archived_at"
+        />
+        <app-change-history
+          [target]="{ entity: 'agreement', id: parent.id }"
+          [exponent]="project().currency_exponent"
+        />
       </div>
-
-      <app-pagination
-        [total]="agreements.balancesTotal()"
-        [page]="balancePage()"
-        noun="people"
-        (pageChange)="goToBalancePage($event)"
-      />
     }
-
-    @if (agreements.advances().length > 0) {
-      <div class="table advances">
-        <div class="row head">
-          <span class="t-micro">Advance</span>
-          <span class="t-micro right">Amount</span>
-          <span class="t-micro right">Date Advanced</span>
-          <span></span>
-        </div>
-        @for (advance of agreements.advances(); track advance.id) {
-          <div class="row" [class.archived]="advance.archived_at">
-            <span class="main">
-              <span class="vendor">{{ advance.person_name }}</span>
-              @if (advance.archived_at) {
-                <span class="t-small">archived</span>
-              }
-            </span>
-            @if (advance.archived_at) {
-              <span class="right t-mono cell-figure">{{ money(advance.amount) }}</span>
-              <span class="right t-mono muted">{{ advance.given_on }}</span>
-              <span class="row-actions">
-                @if (pendingDelete() === advance.id) {
-                  <span class="confirm-inline">
-                    <input
-                      appDeleteConfirm
-                      class="input-field delete-input"
-                      [value]="deleteConfirmationText()"
-                      (input)="deleteConfirmationText.set(value($event))"
-                    />
-                    <button
-                      type="button"
-                      class="link-action archive-action"
-                      [disabled]="!canConfirmDelete()"
-                      (click)="deleteAdvancePermanently(advance)"
-                    >
-                      Delete
-                    </button>
-                    <button type="button" class="link-action" (click)="cancelDelete()">
-                      Cancel
-                    </button>
-                  </span>
-                } @else {
-                  <button
-                    type="button"
-                    class="link-action"
-                    [attr.aria-label]="'Restore the advance to ' + advance.person_name"
-                    (click)="restoreAdvance(advance.id)"
-                  >
-                    Restore
-                  </button>
-                  <button
-                    type="button"
-                    class="link-action archive-action"
-                    [attr.aria-label]="'Delete the advance to ' + advance.person_name"
-                    (click)="requestDelete(advance.id)"
-                  >
-                    Delete
-                  </button>
-                }
-              </span>
-            } @else if (editingAdvance() === advance.id) {
-              <span class="amount right">
-                <span class="amount-prefix t-mono">{{ symbol() }}</span>
-                <input
-                  class="amount-input t-mono"
-                  inputmode="decimal"
-                  [attr.aria-label]="'Amount advanced to ' + advance.person_name"
-                  [attr.aria-invalid]="amountInvalid(editAdvanceAmount())"
-                  [title]="amountHint(editAdvanceAmount())"
-                  [value]="editAdvanceAmount()"
-                  (input)="editAdvanceAmount.set(value($event))"
-                  (keyup.enter)="saveEditAdvance(advance)"
-                />
-              </span>
-              <span class="right t-mono muted">{{ advance.given_on }}</span>
-              <span class="row-actions">
-                <button type="button" class="link-action" (click)="saveEditAdvance(advance)">
-                  Save
-                </button>
-                <button type="button" class="link-action" (click)="cancelEditAdvance()">
-                  Cancel
-                </button>
-              </span>
-            } @else {
-              <span class="right t-mono cell-figure">{{ money(advance.amount) }}</span>
-              <span class="right t-mono muted">{{ advance.given_on }}</span>
-              <span class="row-actions">
-                <button
-                  type="button"
-                  class="link-action"
-                  [attr.aria-label]="'Edit the advance to ' + advance.person_name"
-                  (click)="startEditAdvance(advance)"
-                >
-                  Edit
-                </button>
-                <app-archive-confirm
-                  text="Archive"
-                  [label]="'Archive the advance to ' + advance.person_name"
-                  (confirmed)="archiveAdvance(advance.id)"
-                />
-              </span>
-            }
-          </div>
-        }
-      </div>
-
-      <app-pagination
-        [total]="agreements.advanceTotal()"
-        [page]="agreements.advancePage()"
-        noun="advances"
-        (pageChange)="goToAdvances($event)"
-      />
-    }
-  </section>
-</div>
+  }
+</app-drawer>

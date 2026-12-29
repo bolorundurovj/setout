@@ -6,17 +6,20 @@ import {
   DeliveryCurrencyTotal,
   DeliveryRead,
   DeliveryUpdate,
+  ExpenseRead,
   archiveDelivery,
   createDelivery,
   deleteDelivery,
+  getExpense,
   listAllDeliveries,
   listDeliveries,
+  listExpenses,
   receiveDelivery,
   restoreDelivery,
   unreceiveDelivery,
   updateDelivery,
 } from '@setout/api-client';
-import { PAGE_SIZE, offsetOf } from '../ui/paging';
+import { PAGE_SIZE, PICKER_PAGE_SIZE, offsetOf } from '../ui/paging';
 import { KeyedLoadTracker, type RequestStatus } from '../ui/request-status';
 
 export interface DeliveryList {
@@ -45,6 +48,35 @@ export class DeliveryService {
 
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+
+  private readonly expenseChoiceState = signal<ExpenseRead[]>([]);
+  private expenseChoiceRequest = 0;
+  readonly expenseChoices = this.expenseChoiceState.asReadonly();
+  readonly expenseChoicesTotal = signal(0);
+  readonly expenseChoicesLoading = signal(false);
+
+  private readonly expenseNameState = signal<Readonly<Record<string, string>>>({});
+  /** Descriptions of the expenses that paid for listed deliveries, by expense id. */
+  readonly expenseNames = this.expenseNameState.asReadonly();
+
+  /** Fetches the descriptions not already known, one request per expense. */
+  async loadExpenseNames(expenseIds: string[]): Promise<void> {
+    const known = this.expenseNameState();
+    const missing = [...new Set(expenseIds)].filter((id) => !(id in known));
+    if (missing.length === 0) return;
+    const found = await Promise.all(
+      missing.map(async (id) => {
+        try {
+          const expense = await this.api.invoke(getExpense, { expense_id: id });
+          return [id, expense.description] as const;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const names = Object.fromEntries(found.filter((entry) => entry !== null));
+    this.expenseNameState.update((all) => ({ ...all, ...names }));
+  }
 
   outstanding(projectId: string): DeliveryList {
     return this.state()[`project:${projectId}:outstanding`] ?? EMPTY;
@@ -105,6 +137,29 @@ export class DeliveryService {
       { vendor_id: vendorId, outstanding_only: true },
       quiet,
     );
+  }
+
+  /** Expenses a new delivery can be recorded against, newest first. */
+  async loadExpenseChoices(projectId: string, search = ''): Promise<void> {
+    const request = ++this.expenseChoiceRequest;
+    this.expenseChoicesLoading.set(true);
+    try {
+      const page = await this.api.invoke(listExpenses, {
+        project_id: projectId,
+        search: search.trim() || null,
+        limit: PICKER_PAGE_SIZE,
+        offset: 0,
+      });
+      if (request !== this.expenseChoiceRequest) return;
+      this.expenseChoiceState.set(page.items);
+      this.expenseChoicesTotal.set(page.total);
+    } catch {
+      if (request !== this.expenseChoiceRequest) return;
+      this.expenseChoiceState.set([]);
+      this.expenseChoicesTotal.set(0);
+    } finally {
+      if (request === this.expenseChoiceRequest) this.expenseChoicesLoading.set(false);
+    }
   }
 
   async add(projectId: string, body: DeliveryCreate): Promise<DeliveryRead | null> {

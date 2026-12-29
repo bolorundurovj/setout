@@ -1,440 +1,162 @@
 @use '../shared/breakpoints' as bp;
-@use '../shared/rows' as rows;
+@use '../commitments/commitments' as c;
 
-.agreements {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.intro {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-
-  > app-button {
-    flex: none;
-  }
-}
-
-.intro-text {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.intro-actions {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.amount {
-  display: flex;
-  align-items: stretch;
-  border: 1.5px solid var(--rule);
-  border-radius: 9px;
-  background: var(--field);
-  overflow: hidden;
-  max-width: 240px;
-
-  &:focus-within {
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--accent);
-  }
-}
-
-.amount-prefix {
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
-  background: var(--hairline);
-  border-right: 1px solid var(--hairline);
-  font-size: 13px;
-  color: var(--ink-2);
-}
-
-.amount-input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  height: 40px;
-  padding: 0 10px;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--ink);
-}
-
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
+@include c.commitment-layout;
 
 .agreement {
-  border: 1.5px solid var(--rule);
-  border-radius: 14px;
+  padding: 0;
   overflow: hidden;
-  background: var(--surface);
+  gap: 0;
+}
 
-  &.archived {
-    opacity: 0.6;
+.agreement-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 20px 20px 18px;
+
+  .commit-titles {
+    flex: 1 1 260px;
   }
-}
-
-.agreement-head {
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.titles {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.agreement-name {
-  margin: 0;
-  min-width: 0;
-  font:
-    500 16px/1.2 'DM Sans',
-    sans-serif;
-  letter-spacing: -0.012em;
-  color: var(--ink);
-}
-
-.project-name {
-  font-size: 13px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
 }
 
 .figures {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
+  grid-template-columns: repeat(3, minmax(90px, auto));
+  gap: 24px;
+  margin: 0;
 
-.figure {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
+  div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
 
-.figure-value {
-  font-size: 21px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
+  dd {
+    margin: 0;
+    font-weight: 600;
+    color: var(--ink);
+  }
 
-.figure-value.balance,
-.paid.balance {
-  color: var(--danger-ink);
-}
+  .remaining {
+    color: var(--accent);
+  }
 
-.meter {
-  height: 8px;
-  border-radius: 999px;
-  background: var(--field);
-  overflow: hidden;
-}
-
-.meter-paid {
-  display: block;
-  height: 100%;
-  background: var(--ink-2);
-}
-
-.agreement-expenses {
-  border-top: 1px solid var(--hairline);
-}
-
-.expense {
-  display: grid;
-  grid-template-columns: 130px minmax(0, 1fr) 150px;
-  align-items: center;
-  padding: 11px 18px;
-  border-bottom: 1px solid var(--field);
-}
-
-.date {
-  font-size: 13px;
-  color: var(--ink-3);
-}
-
-.description {
-  color: var(--ink-2);
-}
-
-.paid {
-  text-align: right;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-
-.expense.balance-row {
-  padding: 13px 18px;
-  background: var(--field);
-  border-bottom: none;
-}
-
-.balance-label {
-  font:
-    500 13px/1.45 'DM Sans',
-    sans-serif;
-  color: var(--ink);
-}
-
-.expense.balance-row .paid {
-  font-weight: 500;
-}
-
-.agreement-actions {
-  padding: 14px 18px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.hint {
-  color: var(--ink-3);
-}
-
-.link-action {
-  justify-self: end;
-
-  &.archive-action:hover {
-    background: var(--danger-surface);
-    border-color: var(--danger-edge);
+  .remaining.over {
     color: var(--danger-ink);
   }
 }
 
-.agreement-actions .link-action {
-  margin-left: auto;
+.agreement > .meter {
+  flex: none;
+  margin: 0 20px 18px;
 }
 
-.table {
-  border: 1.5px solid var(--rule);
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px 130px 130px;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--hairline);
-
-  &:last-child {
-    border-bottom: none;
-  }
-}
-
-.advances .row {
-  grid-template-columns: minmax(0, 1fr) 130px 130px 170px;
-}
-
-.row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 4px;
-}
-
-.row.head {
-  padding: 11px 18px;
-  background: var(--field);
-  border-bottom: 1.5px solid var(--rule);
-}
-
-.row.archived {
-  background: var(--sidebar);
-
-  .vendor,
-  .cell-figure {
-    color: var(--ink-3);
-  }
-}
-
-.main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.vendor {
-  font:
-    400 16px/1.2 'DM Sans',
-    sans-serif;
-  color: var(--ink);
-}
-
-.right {
-  text-align: right;
-}
-
-.muted {
-  font-size: 13px;
-  color: var(--ink-3);
-}
-
-.cell-figure {
-  font-size: 16px;
-  color: var(--ink);
-}
-
-.cell-figure.negative {
-  color: var(--danger);
-}
-
-.block {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.payments {
   border-top: 1px solid var(--hairline);
-  padding-top: 18px;
-}
 
-.figure.balance {
-  color: var(--danger);
-}
+  summary {
+    padding: 14px 20px;
+    font: 500 14px/1.3 var(--font-text);
+    color: var(--ink);
+    cursor: pointer;
+  }
 
-.error {
-  color: var(--danger);
-}
+  .t {
+    th:first-child {
+      width: 60%;
+    }
 
-@media (max-width: bp.$tablet) {
-  .intro {
-    flex-direction: column;
+    th:nth-child(2) {
+      width: 20%;
+    }
+  }
+
+  td {
+    line-height: 1.25;
+  }
+
+  .pay-desc a {
+    color: inherit;
+
+    &:hover {
+      color: var(--accent);
+    }
+  }
+
+  .pay-amount {
+    font-weight: 500;
   }
 }
 
-@media (min-width: bp.$phone-up) and (max-width: bp.$tablet) {
-  .balances .row {
-    grid-template-columns: minmax(0, 1fr) 120px 120px;
-  }
+.no-payments {
+  margin: 0;
+  padding: 0 20px 16px;
+}
 
-  .balances .row > *:nth-child(3) {
-    display: none;
-  }
-
-  .advances .row {
-    grid-template-columns: minmax(0, 1fr) 120px 110px 150px;
-  }
+.agreement .commit-foot {
+  padding: 14px 20px;
+  background: var(--subtle);
 }
 
 .sentinel {
-  padding: 8px 0;
+  min-height: 1px;
+  margin-top: -12px;
+}
+
+.more {
+  margin: 0;
   text-align: center;
 }
 
+.drawer-section.first {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 @media (max-width: bp.$phone) {
-  .titles {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-
-  .expense {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 12px;
-  }
-
-  .expense > :empty {
-    display: none;
-  }
-
-  .expense > .date,
-  .expense > .description,
-  .expense > .balance-label {
-    grid-column: 1;
-  }
-
-  .expense > .paid {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-
   .figures {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 10px;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
   }
 
-  .figure-value {
-    font-size: 17px;
+  .payments .t {
+    thead {
+      display: none;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 12px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    td {
+      padding: 0;
+      border: 0;
+    }
+
+    .pay-desc {
+      grid-column: 1;
+    }
+
+    .pay-amount {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .pay-date {
+      grid-column: 1;
+      font-size: 13px;
+    }
   }
-}
-
-.confirm-inline {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 6px;
-
-  .delete-input {
-    width: 80px;
-    padding: 4px 6px;
-    font-size: 12px;
-    text-transform: uppercase;
-  }
-}
-
-@include rows.stacked-rows;
-
-// Encapsulation makes `.row > *` in the mixin outrank its cell rules, so the order is set here.
-@media (max-width: bp.$phone) {
-  .advances .row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .row > .main {
-    order: 1;
-  }
-
-  .row > .cell-figure {
-    grid-column: 2;
-    order: 2;
-  }
-}
-
-.attachments {
-  margin-block: 12px;
-}
-
-.changes {
-  margin-block: 12px;
 }

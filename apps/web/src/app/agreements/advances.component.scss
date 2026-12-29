@@ -1,0 +1,55 @@
+@use '../shared/breakpoints' as bp;
+@use '../commitments/commitments' as c;
+
+@include c.commitment-layout;
+
+.commit > .meter {
+  flex: none;
+}
+
+.commit-figure .num.owed {
+  color: var(--danger-ink);
+}
+
+.given {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-top: 1px solid var(--hairline);
+  }
+}
+
+.archived-list .card-head {
+  margin: 0;
+}
+
+.archived-row {
+  flex-wrap: wrap;
+}
+
+.archived-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.archived-name {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+@media (max-width: bp.$phone) {
+  .archived-row .spacer {
+    flex-basis: 100%;
+  }
+}

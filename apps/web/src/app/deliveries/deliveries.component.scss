@@ -1,200 +1,56 @@
 @use '../shared/breakpoints' as bp;
+@use '../commitments/commitments' as c;
 
-.deliveries {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+@include c.commitment-layout;
+
+.commit.overdue {
+  border-color: var(--danger-edge);
 }
 
-.intro {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+.received-list .card-head {
+  margin: 0;
 }
 
-.intro-text {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.block {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.block-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.outstanding,
 .received {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 12px;
-}
+  flex-wrap: wrap;
 
-.outstanding {
-  border: 1px solid var(--danger-edge);
-  background: var(--danger-surface);
-
-  &.overdue {
-    border-color: var(--danger);
+  &.archived {
+    background: var(--subtle);
   }
 }
 
-.received {
-  border: 1px solid var(--hairline);
-  background: var(--surface);
-}
-
-.outstanding.archived,
-.received.archived {
-  border: 1px solid var(--hairline);
-  background: var(--sidebar);
-}
-
-.outstanding.archived .delivery-description,
-.outstanding.archived .delivery-detail,
-.outstanding.archived .outstanding-amount {
-  color: var(--ink-3);
-}
-
-.delivery-text {
+.received-text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
-.delivery-description {
-  font-weight: 500;
-  font-size: 13px;
-  color: var(--danger-ink);
-}
-
-.delivery-detail {
-  font-size: 13px;
-  color: var(--danger-ink);
-}
-
-.overdue-tag {
-  display: inline-block;
-  align-self: flex-start;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--danger-surface);
-  color: var(--danger-ink);
-  border: 1px solid var(--danger-edge);
-  font-weight: 500;
-}
-
-.confirm-delete {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-
-  .delete-input {
-    width: 90px;
-    padding: 4px 8px;
-    font-size: 13px;
-    text-transform: uppercase;
-  }
-}
-
-.danger-text {
-  color: var(--danger);
-  font-weight: 500;
-}
-
 .received-description {
-  font-size: 13px;
-  color: var(--ink-2);
-  text-decoration: line-through;
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
-.delivery-actions {
+.row-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
-.outstanding.editing {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-
-.edit-fields {
-  display: flex;
-  gap: 12px;
-
-  .field {
-    flex: 1;
-    min-width: 0;
-  }
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-
-  label {
-    color: var(--danger-ink);
-  }
-}
-
-.edit-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.outstanding-amount,
-.received-amount {
-  font-weight: 500;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.outstanding-amount {
-  color: var(--danger-ink);
-}
-
-.received-amount {
-  color: var(--ink-2);
+.drawer-section.first {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 @media (max-width: bp.$phone) {
-  .outstanding,
-  .received {
-    flex-direction: column;
-    align-items: flex-start;
+  .received .spacer {
+    display: none;
   }
 
-  .edit-fields {
-    flex-direction: column;
+  .received .row-actions {
+    width: 100%;
   }
-}
-
-.attachments {
-  margin-block: 12px;
-}
-
-.changes {
-  margin-block: 12px;
 }

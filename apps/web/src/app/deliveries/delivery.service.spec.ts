@@ -71,6 +71,19 @@ describe('DeliveryService', () => {
     expect(service.forVendor('v1').rows.map((r) => r.id)).toEqual(['b']);
   });
 
+  it('fetches each paying expense description once and skips failures', async () => {
+    const service = configure((name, params) => {
+      if (params['expense_id'] === 'gone') throw new Error('404');
+      return { id: params['expense_id'], description: `Expense ${params['expense_id']}` };
+    });
+
+    await service.loadExpenseNames(['e1', 'e1', 'gone']);
+    await service.loadExpenseNames(['e1']);
+
+    expect(service.expenseNames()).toEqual({ e1: 'Expense e1' });
+    expect(requests.filter((call) => call['call'] === 'getExpense').length).toBe(2);
+  });
+
   it('returns an empty list for a project that is not loaded', () => {
     const service = configure(() => page([]));
     expect(service.outstanding('unknown').rows).toEqual([]);

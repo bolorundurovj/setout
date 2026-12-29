@@ -19,6 +19,7 @@ import {
   listAdvances,
   listAgreements,
   listBalances,
+  listCategories,
   listExpenses,
   restoreAdvance,
   restoreAgreement,
@@ -38,9 +39,10 @@ export class AgreementService {
   private readonly advanceState = signal<AdvanceRead[]>([]);
   private readonly balanceState = signal<PersonBalance[]>([]);
   private readonly expenseState = signal<Record<string, ExpenseRead[]>>({});
+  private readonly categoryNameState = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly paidCountState = signal<Record<string, number>>({});
   private readonly agreementTotalState = signal(0);
   private readonly advanceTotalState = signal(0);
-  private readonly advancePageState = signal(1);
   private readonly balanceTotalState = signal(0);
   private readonly balancePageState = signal(1);
   private readonly loadedProjectId = signal('');
@@ -61,9 +63,11 @@ export class AgreementService {
   readonly balances = this.balanceState.asReadonly();
   readonly balancesTotal = this.balanceTotalState.asReadonly();
   readonly agreementExpenses = this.expenseState.asReadonly();
+  readonly categoryNames = this.categoryNameState.asReadonly();
+  /** How many expenses each person on the current balances page paid, by person id. */
+  readonly paidCounts = this.paidCountState.asReadonly();
   readonly agreementTotal = this.agreementTotalState.asReadonly();
   readonly advanceTotal = this.advanceTotalState.asReadonly();
-  readonly advancePage = this.advancePageState.asReadonly();
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -83,9 +87,10 @@ export class AgreementService {
     this.advanceState.set([]);
     this.balanceState.set([]);
     this.expenseState.set({});
+    this.categoryNameState.set(new Map());
+    this.paidCountState.set({});
     this.agreementTotalState.set(0);
     this.advanceTotalState.set(0);
-    this.advancePageState.set(1);
     this.balanceTotalState.set(0);
     this.balancePageState.set(1);
   }
@@ -177,22 +182,65 @@ export class AgreementService {
     this.resetForProject(projectId);
     this.includeArchivedState.set(includeArchived);
     await this.load(projectId);
-    await this.loadAgreementExpenses(projectId);
+    await Promise.all([this.loadAgreementExpenses(projectId), this.loadCategoryNames(projectId)]);
   }
 
-  async loadAdvances(projectId: string, page = 1, includeArchived?: boolean): Promise<void> {
-    this.resetForProject(projectId);
+  /** Names for the categories agreement payments are filed under. */
+  async loadCategoryNames(projectId: string): Promise<void> {
     try {
-      this.advanceArchived = includeArchived ?? this.advanceArchived;
-      const rows = await this.api.invoke(listAdvances, {
+      const rows = await this.api.invoke(listCategories, {
         project_id: projectId,
-        include_archived: this.advanceArchived,
-        limit: PAGE_SIZE,
-        offset: offsetOf(page),
+        include_archived: true,
       });
-      this.advanceState.set(rows.items);
-      this.advanceTotalState.set(rows.total);
-      this.advancePageState.set(page);
+      if (this.loadedProjectId() !== projectId) return;
+      this.categoryNameState.set(new Map(rows.map((row) => [row.id, row.name])));
+    } catch {
+      this.categoryNameState.set(new Map());
+    }
+  }
+
+  /** Counts each person's expenses with one single-row request per person. */
+  async loadPaidCounts(projectId: string, personIds: string[]): Promise<void> {
+    const counts = await Promise.all(
+      personIds.map(async (personId) => {
+        try {
+          const page = await this.api.invoke(listExpenses, {
+            project_id: projectId,
+            paid_by_id: personId,
+            limit: 1,
+            offset: 0,
+          });
+          return [personId, page.total] as const;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    if (this.loadedProjectId() !== projectId) return;
+    this.paidCountState.set(Object.fromEntries(counts.filter((entry) => entry !== null)));
+  }
+
+  /** Loads every advance so each one can sit on its person's balance card. */
+  async loadAdvances(projectId: string, includeArchived?: boolean): Promise<void> {
+    this.resetForProject(projectId);
+    this.advanceArchived = includeArchived ?? this.advanceArchived;
+    const rows: AdvanceRead[] = [];
+    try {
+      for (let offset = 0; ;) {
+        const page = await this.api.invoke(listAdvances, {
+          project_id: projectId,
+          include_archived: this.advanceArchived,
+          limit: PICKER_PAGE_SIZE,
+          offset,
+        });
+        rows.push(...page.items);
+        offset += page.items.length;
+        if (page.items.length === 0 || offset >= page.total) {
+          this.advanceTotalState.set(page.total);
+          break;
+        }
+      }
+      this.advanceState.set(rows);
     } catch {
       this.advanceState.set([]);
     }
@@ -212,6 +260,10 @@ export class AgreementService {
       this.balanceState.set(body.items);
       this.balanceTotalState.set(body.total);
       this.balancePageState.set(page);
+      void this.loadPaidCounts(
+        projectId,
+        body.items.map((row) => row.person_id),
+      );
     } catch {
       if (!this.balanceTracker.settle(requestId, 'error')) return;
       this.balanceState.set([]);
@@ -294,7 +346,7 @@ export class AgreementService {
     this.error.set(null);
     try {
       const created = await this.api.invoke(createAdvance, { project_id: projectId, body });
-      await this.loadAdvances(projectId, this.advancePageState());
+      await this.loadAdvances(projectId);
       await this.loadBalances(projectId, this.balancePageState(), true);
       return created;
     } catch (e: unknown) {
@@ -314,7 +366,7 @@ export class AgreementService {
     this.error.set(null);
     try {
       const changed = await this.api.invoke(updateAdvance, { advance_id: advanceId, body });
-      await this.loadAdvances(projectId, this.advancePageState());
+      await this.loadAdvances(projectId);
       await this.loadBalances(projectId, this.balancePageState(), true);
       return changed;
     } catch (e: unknown) {
@@ -327,11 +379,7 @@ export class AgreementService {
 
   async archiveAdvance(projectId: string, advanceId: string): Promise<void> {
     await this.api.invoke(archiveAdvance, { advance_id: advanceId });
-    const currentPage = this.advancePageState();
-    await this.loadAdvances(projectId, currentPage);
-    if (this.advanceState().length === 0 && currentPage > 1) {
-      await this.loadAdvances(projectId, currentPage - 1);
-    }
+    await this.loadAdvances(projectId);
     await this.loadBalances(projectId, this.balancePageState(), true);
   }
 
@@ -339,7 +387,7 @@ export class AgreementService {
     this.error.set(null);
     try {
       const restored = await this.api.invoke(restoreAdvance, { advance_id: advanceId });
-      await this.loadAdvances(projectId, this.advancePageState());
+      await this.loadAdvances(projectId);
       await this.loadBalances(projectId, this.balancePageState(), true);
       return restored;
     } catch (e: unknown) {
@@ -350,11 +398,7 @@ export class AgreementService {
 
   async deleteAdvance(projectId: string, advanceId: string): Promise<void> {
     await this.api.invoke(deleteAdvance, { advance_id: advanceId });
-    const currentPage = this.advancePageState();
-    await this.loadAdvances(projectId, currentPage);
-    if (this.advanceState().length === 0 && currentPage > 1) {
-      await this.loadAdvances(projectId, currentPage - 1);
-    }
+    await this.loadAdvances(projectId);
     await this.loadBalances(projectId, this.balancePageState(), true);
   }
 }

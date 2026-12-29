@@ -1,0 +1,278 @@
+<div class="section-head">
+  <div class="section-titles">
+    <h2 id="commitments-advances" class="h2">Advances</h2>
+    <p class="sub">Money given to someone to spend on your behalf</p>
+  </div>
+  <button type="button" class="btn2 sm" (click)="openForm()">
+    <app-icon name="plus" [size]="14" />
+    New Advance
+  </button>
+</div>
+
+@if (agreements.balances().length === 0) {
+  @if (agreements.balancesStatus() === 'ready') {
+    <div class="card empty">
+      <p class="t-body">No advances yet.</p>
+      <p class="t-small">Record an advance, or select Paid By when recording an expense.</p>
+    </div>
+  } @else if (agreements.balancesStatus() === 'error') {
+    <p class="banner danger t-small" role="alert">Could not load the advances.</p>
+  } @else {
+    <p class="t-small muted" role="status">Loading advances…</p>
+  }
+} @else {
+  <div class="list">
+    @for (balance of agreements.balances(); track balance.person_id) {
+      <article class="card commit" [attr.aria-label]="'Advances to ' + balance.person_name">
+        <div class="commit-head">
+          <div class="commit-titles">
+            <h3 class="commit-title">
+              <a [routerLink]="['/people', balance.person_id]">{{ balance.person_name }}</a>
+            </h3>
+            <span class="sub">{{ givenSummary(balance) }}</span>
+          </div>
+          <div class="commit-figure">
+            <span class="num" [class.owed]="balance.balance_amount < 0">{{
+              money(balance.balance_amount < 0 ? -balance.balance_amount : balance.balance_amount)
+            }}</span>
+            <span class="sub">{{ heldLabel(balance) }}</span>
+          </div>
+        </div>
+        <div
+          class="meter"
+          role="img"
+          [attr.aria-label]="
+            money(balance.spent_amount) + ' of ' + money(balance.advanced_amount) + ' spent'
+          "
+        >
+          <span class="info" [style.width.%]="spentPercent(balance)"></span>
+        </div>
+        <span class="num sub"
+          >{{ money(balance.spent_amount) }} of {{ money(balance.advanced_amount) }} spent</span
+        >
+
+        @if (advancesFor(balance.person_id).length > 1) {
+          <ul class="given">
+            @for (advance of advancesFor(balance.person_id); track advance.id) {
+              <li>
+                <span class="sub">Given {{ formatDate(advance.given_on) }}</span>
+                <span class="num">{{ money(advance.amount) }}</span>
+                <span class="spacer"></span>
+                <button
+                  type="button"
+                  class="link"
+                  [attr.aria-label]="
+                    'Edit the advance to ' +
+                    advance.person_name +
+                    ' given ' +
+                    formatDate(advance.given_on)
+                  "
+                  (click)="startEditAdvance(advance)"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  class="link quiet"
+                  [attr.aria-label]="
+                    'Archive the advance to ' +
+                    advance.person_name +
+                    ' given ' +
+                    formatDate(advance.given_on)
+                  "
+                  (click)="archiveAdvance(advance)"
+                >
+                  Archive
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        <div class="commit-foot links">
+          @if (advancesFor(balance.person_id).length === 1) {
+            <button
+              type="button"
+              class="link"
+              [attr.aria-label]="'Edit the advance to ' + balance.person_name"
+              (click)="startEditAdvance(advancesFor(balance.person_id)[0])"
+            >
+              Edit
+            </button>
+          }
+          <a
+            class="link"
+            [routerLink]="['/projects', project().id, 'expenses']"
+            [queryParams]="{ person: balance.person_id }"
+            [attr.aria-label]="'View expenses paid by ' + balance.person_name"
+            >View Expenses</a
+          >
+          @if (advancesFor(balance.person_id).length === 1) {
+            <span class="spacer"></span>
+            <button
+              type="button"
+              class="link quiet"
+              [attr.aria-label]="'Archive the advance to ' + balance.person_name"
+              (click)="archiveAdvance(advancesFor(balance.person_id)[0])"
+            >
+              Archive
+            </button>
+          }
+        </div>
+      </article>
+    }
+  </div>
+
+  @if (agreements.balancesTotal() > pageSize) {
+    <app-pagination
+      [total]="agreements.balancesTotal()"
+      [page]="balancePage()"
+      noun="people"
+      label="Advances pagination"
+      (pageChange)="goToBalancePage($event)"
+    />
+  }
+}
+
+@if (includeArchived() && archivedAdvances().length > 0) {
+  <section class="card list archived-list" aria-labelledby="commitments-archived-advances">
+    <h3 id="commitments-archived-advances" class="card-head lbl">Archived Advances</h3>
+    @for (advance of archivedAdvances(); track advance.id) {
+      <div class="card-row archived-row">
+        <span class="archived-text">
+          <span class="archived-name">{{ advance.person_name }}</span>
+          <span class="sub"
+            >Given {{ formatDate(advance.given_on) }} &middot; {{ money(advance.amount) }}</span
+          >
+        </span>
+        <span class="spacer"></span>
+        @if (pendingDelete() === advance.id) {
+          <span class="confirm-delete">
+            <span class="t-small error-text">Type DELETE to confirm:</span>
+            <input
+              appDeleteConfirm
+              class="in delete-input"
+              [value]="deleteConfirmationText()"
+              (input)="deleteConfirmationText.set(value($event))"
+            />
+            <button
+              type="button"
+              class="btn-danger sm"
+              [disabled]="!canConfirmDelete()"
+              (click)="deleteAdvancePermanently(advance)"
+            >
+              Delete
+            </button>
+            <button type="button" class="btn2 sm" (click)="cancelDelete()">Cancel</button>
+          </span>
+        } @else {
+          <button
+            type="button"
+            class="btn2 sm"
+            [attr.aria-label]="'Restore the advance to ' + advance.person_name"
+            (click)="restoreAdvance(advance.id)"
+          >
+            Restore
+          </button>
+          <button
+            type="button"
+            class="btn-danger sm"
+            [attr.aria-label]="'Delete the advance to ' + advance.person_name"
+            (click)="requestDelete(advance.id)"
+          >
+            Delete
+          </button>
+        }
+      </div>
+    }
+  </section>
+}
+
+<app-drawer
+  [open]="drawerOpen()"
+  [title]="addingAdvance() ? 'New Advance' : 'Edit Advance'"
+  [subtitle]="editingAdvance()?.person_name ?? project().name"
+  (closeRequested)="closeDrawer()"
+>
+  @if (addingAdvance()) {
+    <div class="form">
+      <div class="field">
+        <span>Person</span>
+        <app-option-picker
+          label="Person"
+          [options]="personOptions()"
+          [value]="personId()"
+          [serverFilter]="true"
+          [total]="people.choicesTotal()"
+          [hasMore]="people.choicesHasMore()"
+          [loading]="people.choicesLoading()"
+          (valueChange)="personId.set($event)"
+          (searchChange)="people.loadChoices($event)"
+          (loadMore)="people.loadMoreChoices()"
+        />
+      </div>
+      <div class="field">
+        <label for="advance-amount">Amount</label>
+        <span class="money-in">
+          <span class="prefix">{{ symbol() }}</span>
+          <input
+            id="advance-amount"
+            inputmode="decimal"
+            [attr.aria-invalid]="amountInvalid(advanceAmount())"
+            [value]="advanceAmount()"
+            (input)="advanceAmount.set(value($event))"
+            (keyup.enter)="saveAdvance()"
+          />
+        </span>
+        <app-money-hint
+          [value]="advanceAmount()"
+          [code]="project().currency_code"
+          [exponent]="project().currency_exponent"
+        />
+      </div>
+      <div class="form-actions">
+        <app-button variant="secondary" (pressed)="closeDrawer()">Cancel</app-button>
+        <app-button
+          [disabled]="!canSaveAdvance()"
+          [loading]="agreements.saving()"
+          (pressed)="saveAdvance()"
+        >
+          Save Advance
+        </app-button>
+      </div>
+    </div>
+  } @else if (editingAdvance(); as advance) {
+    <div class="form">
+      <p class="t-small muted">Given {{ formatDate(advance.given_on) }}</p>
+      <div class="field">
+        <label for="advance-edit-amount">Amount</label>
+        <span class="money-in">
+          <span class="prefix">{{ symbol() }}</span>
+          <input
+            id="advance-edit-amount"
+            inputmode="decimal"
+            [attr.aria-invalid]="amountInvalid(editAdvanceAmount())"
+            [value]="editAdvanceAmount()"
+            (input)="editAdvanceAmount.set(value($event))"
+            (keyup.enter)="saveEditAdvance(advance)"
+          />
+        </span>
+        <app-money-hint
+          [value]="editAdvanceAmount()"
+          [code]="project().currency_code"
+          [exponent]="project().currency_exponent"
+        />
+      </div>
+      <div class="form-actions">
+        <app-button variant="secondary" (pressed)="cancelEditAdvance()">Cancel</app-button>
+        <app-button
+          [disabled]="!canSaveEditAdvance()"
+          [loading]="agreements.saving()"
+          (pressed)="saveEditAdvance(advance)"
+        >
+          Save
+        </app-button>
+      </div>
+    </div>
+  }
+</app-drawer>

@@ -1,5 +1,15 @@
-import { ArchiveConfirmComponent } from '../ui/archive-confirm.component';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import type { DeliveryRead, ProjectRead } from '@setout/api-client';
 import { AttachmentParent } from '../attachments/attachment.service';
 import { AttachmentsComponent } from '../attachments/attachments.component';
@@ -8,50 +18,59 @@ import { formatMoney } from '../budget/money';
 import { formatDay, formatStampDay } from '../shared/dates';
 import { ToastService } from '../toast.service';
 import { ButtonComponent } from '../ui/button.component';
+import { DrawerComponent } from '../ui/drawer.component';
+import { IconComponent } from '../ui/icon.component';
+import { Option, OptionPickerComponent } from '../ui/option-picker.component';
 import { PaginationComponent } from '../ui/pagination.component';
-import { ToggleComponent } from '../ui/toggle.component';
 import { DeliveryService } from './delivery.service';
+import { shortDay } from '../commitments/short-day';
+import { PAGE_SIZE } from '../ui/paging';
 import { DeleteConfirmDirective, isDeleteConfirmed } from '../ui/delete-confirm.directive';
+
+export interface DueTag {
+  readonly text: string;
+  readonly tone: 'danger' | 'info';
+}
 
 @Component({
   selector: 'app-deliveries',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    ArchiveConfirmComponent,
     DeleteConfirmDirective,
     AttachmentsComponent,
     ChangeHistoryComponent,
     ButtonComponent,
+    DrawerComponent,
+    IconComponent,
+    NgTemplateOutlet,
+    OptionPickerComponent,
     PaginationComponent,
-    ToggleComponent,
+    RouterLink,
   ],
   templateUrl: './deliveries.component.html',
   styleUrl: './deliveries.component.scss',
 })
 export class DeliveriesComponent {
   readonly project = input.required<ProjectRead>();
+  readonly includeArchived = input(false);
 
   readonly deliveries = inject(DeliveryService);
   private readonly toast = inject(ToastService);
 
+  readonly pageSize = PAGE_SIZE;
   readonly outstandingPage = signal(1);
   readonly receivedPage = signal(1);
-  readonly includeArchived = signal(false);
+
+  readonly adding = signal(false);
+  readonly newExpenseId = signal('');
+  readonly newDescription = signal('');
+  readonly newExpected = signal('');
 
   readonly editing = signal<string | null>(null);
   readonly inspecting = signal<string | null>(null);
-  readonly editingParent = computed<AttachmentParent | null>(() => {
-    const id = this.editing();
-    return id ? { attachedTo: 'delivery', id, projectId: this.project().id } : null;
-  });
-  readonly inspectingParent = computed<AttachmentParent | null>(() => {
-    const id = this.inspecting();
-    return id ? { attachedTo: 'delivery', id, projectId: this.project().id } : null;
-  });
   readonly editDescription = signal('');
   readonly editExpected = signal('');
-  readonly lastArchived = signal<DeliveryRead | null>(null);
   readonly pendingDelete = signal<string | null>(null);
   readonly deleteConfirmationText = signal('');
 
@@ -79,8 +98,54 @@ export class DeliveriesComponent {
     return `${list.total} ${noun} outstanding, ${this.money(list.outstandingAmount)} paid.`;
   });
 
+  /** The delivery the open drawer is about, from either list. */
+  readonly drawerDelivery = computed<DeliveryRead | null>(() => {
+    const id = this.editing() ?? this.inspecting();
+    if (!id) return null;
+    const rows = [...this.outstandingRows(), ...this.receivedRows()];
+    return rows.find((row) => row.id === id) ?? null;
+  });
+
+  readonly drawerParent = computed<AttachmentParent | null>(() => {
+    const delivery = this.drawerDelivery();
+    return delivery
+      ? { attachedTo: 'delivery', id: delivery.id, projectId: this.project().id }
+      : null;
+  });
+
+  readonly drawerOpen = computed(() => this.adding() || this.drawerDelivery() !== null);
+
+  readonly drawerTitle = computed(() => {
+    if (this.adding()) return 'New Delivery';
+    if (this.editing()) return 'Edit Delivery';
+    return this.drawerDelivery()?.archived_at ? 'Details' : 'Attachments';
+  });
+
+  readonly expenseOptions = computed<Option[]>(() => [
+    { value: '', label: 'Select an expense' },
+    ...this.deliveries.expenseChoices().map((expense) => ({
+      value: expense.id,
+      label: expense.description,
+      detail: `${formatDay(expense.spent_on)} · ${this.money(expense.amount)}`,
+    })),
+  ]);
+
   constructor() {
-    queueMicrotask(() => void this.refresh());
+    effect(() => {
+      const projectId = this.project().id;
+      const archived = this.includeArchived();
+      untracked(() => {
+        this.closeDrawer();
+        this.cancelDelete();
+        this.outstandingPage.set(1);
+        this.receivedPage.set(1);
+        void this.load(projectId, archived);
+      });
+    });
+    effect(() => {
+      const ids = this.outstandingRows().map((row) => row.expense_id);
+      untracked(() => void this.deliveries.loadExpenseNames(ids));
+    });
   }
 
   async goToOutstanding(page: number): Promise<void> {
@@ -91,18 +156,6 @@ export class DeliveriesComponent {
   async goToReceived(page: number): Promise<void> {
     this.receivedPage.set(page);
     await this.deliveries.loadReceived(this.project().id, page, this.includeArchived());
-  }
-
-  async setIncludeArchived(on: boolean): Promise<void> {
-    this.includeArchived.set(on);
-    this.cancelEdit();
-    this.outstandingPage.set(1);
-    this.receivedPage.set(1);
-    await this.refresh();
-  }
-
-  archivedLabel(): string {
-    return this.includeArchived() ? 'Hide archived' : 'Show archived';
   }
 
   money(minor: number): string {
@@ -126,7 +179,12 @@ export class DeliveriesComponent {
   }
 
   formatExpected(dateStr: string): string {
-    return formatDay(dateStr);
+    return shortDay(dateStr);
+  }
+
+  /** The description of the expense that paid for the delivery, once it has loaded. */
+  paidWith(delivery: DeliveryRead): string | null {
+    return this.deliveries.expenseNames()[delivery.expense_id] ?? null;
   }
 
   outstandingDetail(delivery: DeliveryRead): string {
@@ -136,43 +194,70 @@ export class DeliveriesComponent {
       : paid;
   }
 
-  requestDelete(id: string): void {
-    this.pendingDelete.set(id);
-    this.deleteConfirmationText.set('');
-  }
-
-  cancelDelete(): void {
-    this.pendingDelete.set(null);
-    this.deleteConfirmationText.set('');
-  }
-
-  canConfirmDelete(): boolean {
-    return isDeleteConfirmed(this.deleteConfirmationText());
-  }
-
-  async deletePermanently(delivery: DeliveryRead): Promise<void> {
-    if (!this.canConfirmDelete()) {
-      return;
+  /** Overdue reads in danger colours, a future expected date in info colours. */
+  dueTag(delivery: DeliveryRead): DueTag | null {
+    if (delivery.archived_at || !delivery.expected) {
+      return null;
     }
-    await this.deliveries.delete(delivery.id);
-    this.cancelDelete();
-    await this.refresh(true);
-    this.toast.show(`${delivery.description} deleted permanently.`);
+    const day = this.formatExpected(delivery.expected);
+    return delivery.is_overdue
+      ? { text: `Overdue, due ${day}`, tone: 'danger' }
+      : { text: `Due ${day}`, tone: 'info' };
   }
 
   value(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
 
-  startEdit(delivery: DeliveryRead): void {
+  closeDrawer(): void {
+    this.cancelAdd();
+    this.cancelEdit();
     this.inspecting.set(null);
+  }
+
+  openForm(): void {
+    this.closeDrawer();
+    this.adding.set(true);
+    void this.deliveries.loadExpenseChoices(this.project().id);
+  }
+
+  cancelAdd(): void {
+    this.adding.set(false);
+    this.newExpenseId.set('');
+    this.newDescription.set('');
+    this.newExpected.set('');
+  }
+
+  async saveNew(): Promise<void> {
+    if (!this.newExpenseId()) {
+      return;
+    }
+    const description = this.newDescription().trim();
+    const expected = this.newExpected().trim();
+    const created = await this.deliveries.add(this.project().id, {
+      expense_id: this.newExpenseId(),
+      description: description || null,
+      expected: expected || null,
+    });
+    if (!created) {
+      this.toast.show(this.deliveries.error() ?? 'Could not save the delivery.', 'error');
+      return;
+    }
+    this.cancelAdd();
+    await this.refresh(true);
+    this.toast.show(`${created.description} is outstanding.`);
+  }
+
+  startEdit(delivery: DeliveryRead): void {
+    this.closeDrawer();
     this.editing.set(delivery.id);
     this.editDescription.set(delivery.description);
     this.editExpected.set(delivery.expected ?? '');
   }
 
-  toggleInspect(id: string): void {
-    this.inspecting.update((current) => (current === id ? null : id));
+  openFiles(id: string): void {
+    this.closeDrawer();
+    this.inspecting.set(id);
   }
 
   cancelEdit(): void {
@@ -205,7 +290,9 @@ export class DeliveriesComponent {
   async markReceived(delivery: DeliveryRead): Promise<void> {
     await this.deliveries.markReceived(delivery.id);
     await this.refresh(true);
-    this.toast.show(`${delivery.description} marked received.`);
+    this.toast.show(`${delivery.description} marked received.`, 'success', {
+      action: { label: 'Undo', run: () => void this.markOutstanding(delivery) },
+    });
   }
 
   async markOutstanding(delivery: DeliveryRead): Promise<void> {
@@ -215,23 +302,20 @@ export class DeliveriesComponent {
   }
 
   async archive(delivery: DeliveryRead): Promise<void> {
-    await this.deliveries.archive(delivery.id);
-    this.lastArchived.set(delivery);
-    await this.refresh(true);
-    this.toast.show(`${delivery.description} archived. The expense is unchanged.`);
-  }
-
-  async restoreLastArchived(): Promise<void> {
-    const archived = this.lastArchived();
-    if (!archived) {
+    try {
+      await this.deliveries.archive(delivery.id);
+    } catch {
+      this.toast.show('Could not archive that delivery.', 'error');
       return;
     }
-    await this.restore(archived);
+    await this.refresh(true);
+    this.toast.show(`${delivery.description} archived. The expense is unchanged.`, 'success', {
+      action: { label: 'Undo', run: () => void this.restore(delivery) },
+    });
   }
 
   async restore(delivery: DeliveryRead): Promise<void> {
     const restored = await this.deliveries.restore(delivery.id);
-    this.lastArchived.set(null);
     if (!restored) {
       this.toast.show(this.deliveries.error() ?? 'Could not restore that delivery.', 'error');
       return;
@@ -240,9 +324,35 @@ export class DeliveriesComponent {
     this.toast.show(`${restored.description} restored.`);
   }
 
-  private async refresh(quiet = false): Promise<void> {
-    const projectId = this.project().id;
-    const includeArchived = this.includeArchived();
+  requestDelete(id: string): void {
+    this.pendingDelete.set(id);
+    this.deleteConfirmationText.set('');
+  }
+
+  cancelDelete(): void {
+    this.pendingDelete.set(null);
+    this.deleteConfirmationText.set('');
+  }
+
+  canConfirmDelete(): boolean {
+    return isDeleteConfirmed(this.deleteConfirmationText());
+  }
+
+  async deletePermanently(delivery: DeliveryRead): Promise<void> {
+    if (!this.canConfirmDelete()) {
+      return;
+    }
+    await this.deliveries.delete(delivery.id);
+    this.cancelDelete();
+    await this.refresh(true);
+    this.toast.show(`${delivery.description} deleted permanently.`);
+  }
+
+  private refresh(quiet = false): Promise<void> {
+    return this.load(this.project().id, this.includeArchived(), quiet);
+  }
+
+  private async load(projectId: string, includeArchived: boolean, quiet = false): Promise<void> {
     await Promise.all([
       this.deliveries.loadOutstanding(projectId, this.outstandingPage(), includeArchived, quiet),
       this.deliveries.loadReceived(projectId, this.receivedPage(), includeArchived, quiet),

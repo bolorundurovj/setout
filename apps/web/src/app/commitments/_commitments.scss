@@ -1,0 +1,245 @@
+@use '../shared/breakpoints' as bp;
+
+// Section, card and form layout shared by the agreements, advances and deliveries lists.
+@mixin commitment-layout {
+  :host {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  // The drawer panel is fixed; taking its host out of flow keeps it from adding a flex gap.
+  app-drawer {
+    position: absolute;
+  }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .section-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+
+    .h2,
+    p {
+      margin: 0;
+    }
+  }
+
+  .empty p {
+    margin: 0;
+  }
+
+  .empty .t-body {
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .commit {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+
+    &.archived {
+      background: var(--subtle);
+    }
+  }
+
+  .commit-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .commit-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .commit-title {
+    margin: 0;
+    font: 600 16px/1.25 var(--font-text);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+
+    a {
+      color: inherit;
+    }
+  }
+
+  .commit-figure {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    text-align: right;
+    flex: none;
+
+    .num {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+  }
+
+  .commit-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .commit-foot.links {
+    gap: 14px;
+    padding-top: 12px;
+  }
+
+  .link {
+    font-size: 13px;
+
+    &.quiet {
+      color: var(--ink-3);
+    }
+
+    &:hover {
+      color: var(--accent-strong);
+    }
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .tag {
+    flex: none;
+  }
+
+  .commit-head .tag {
+    height: auto;
+    padding: 4px 10px;
+    font-weight: 600;
+  }
+
+  .confirm-delete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .delete-input {
+    width: 120px;
+    height: 34px;
+  }
+
+  .error-text {
+    color: var(--danger-ink);
+  }
+
+  .hint {
+    margin: 0;
+    padding: 4px 2px;
+  }
+
+  .muted-sm {
+    color: var(--ink-3);
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+
+    > p {
+      margin: 0;
+    }
+  }
+
+  .form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .money-in {
+    display: flex;
+    align-items: stretch;
+    height: 44px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    overflow: hidden;
+
+    &:focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .prefix {
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      background: var(--subtle);
+      border-right: 1px solid var(--rule);
+      font-size: 14px;
+      color: var(--ink-2);
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: none;
+      padding: 0 14px;
+      background: transparent;
+      font: 400 15px/1 var(--font-text);
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+  }
+
+  .drawer-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  @media (max-width: bp.$phone) {
+    .commit-head {
+      flex-direction: column;
+    }
+
+    .commit-figure {
+      align-items: flex-start;
+      text-align: left;
+    }
+
+    .section-head .btn2 {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+}

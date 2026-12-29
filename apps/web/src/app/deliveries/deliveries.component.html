@@ -1,254 +1,350 @@
-<div class="deliveries">
-  <div class="intro">
-    <div class="intro-text">
-      <h2 class="t-heading">Deliveries</h2>
-      <p class="prose">
-        Items that are paid for but not yet received. The amount is already counted as spent, so
-        marking an item received does not change any total.
+<div class="section-head">
+  <div class="section-titles">
+    <h2 id="commitments-deliveries" class="h2">Deliveries</h2>
+    <p class="sub">Goods paid for and not yet received</p>
+  </div>
+  <button type="button" class="btn2 sm" (click)="openForm()">
+    <app-icon name="plus" [size]="14" />
+    New Delivery
+  </button>
+</div>
+
+@if (deliveries.error()) {
+  <p class="banner danger t-small" role="alert">{{ deliveries.error() }}</p>
+}
+
+@if (outstandingSummary()) {
+  <p class="visually-hidden" role="status">{{ outstandingSummary() }}</p>
+}
+
+@if (outstandingRows().length === 0) {
+  @if (outstandingStatus() === 'ready') {
+    <div class="card empty">
+      <p class="t-body">No outstanding items.</p>
+      <p class="t-small">
+        Select "Outstanding Delivery" when adding an expense, or use New Delivery, to list it here.
       </p>
     </div>
-    <app-toggle [checked]="includeArchived()" (toggled)="setIncludeArchived($event)">
-      {{ archivedLabel() }}
-    </app-toggle>
+  } @else if (outstandingStatus() !== 'error') {
+    <p class="t-small muted" role="status">Loading deliveries…</p>
+  }
+} @else {
+  <div class="list">
+    @for (delivery of outstandingRows(); track delivery.id) {
+      <article
+        class="card commit"
+        [class.archived]="delivery.archived_at"
+        [class.overdue]="delivery.is_overdue && !delivery.archived_at"
+        [attr.aria-label]="delivery.description"
+      >
+        <div class="commit-head">
+          <div class="commit-titles">
+            <h3 class="commit-title">{{ delivery.description }}</h3>
+            <span class="sub">
+              @if (delivery.vendor_id) {
+                <a [routerLink]="['/vendors', delivery.vendor_id]">{{ delivery.vendor_name }}</a>
+              } @else {
+                {{ vendorName(delivery) }}
+              }
+              &middot;
+              @if (paidWith(delivery); as expense) {
+                paid with
+                <a
+                  [routerLink]="['/projects', project().id, 'expenses']"
+                  [queryParams]="{ expense: delivery.expense_id }"
+                  [title]="money(delivery.amount) + ', paid ' + paidOn(delivery)"
+                  >{{ expense }}</a
+                >
+              } @else {
+                <a
+                  [routerLink]="['/projects', project().id, 'expenses']"
+                  [queryParams]="{ expense: delivery.expense_id }"
+                  [attr.aria-label]="'Open the expense paid ' + paidOn(delivery)"
+                  >paid {{ paidOn(delivery) }}</a
+                >
+                &middot; <span class="num">{{ money(delivery.amount) }}</span>
+              }
+            </span>
+          </div>
+          @if (delivery.archived_at) {
+            <span class="tag">Archived</span>
+          } @else if (dueTag(delivery); as due) {
+            <span
+              class="tag"
+              [class.danger]="due.tone === 'danger'"
+              [class.info]="due.tone === 'info'"
+            >
+              {{ due.text }}
+            </span>
+          }
+        </div>
+        <div class="commit-foot">
+          @if (delivery.archived_at) {
+            <ng-container
+              [ngTemplateOutlet]="archivedActions"
+              [ngTemplateOutletContext]="{ $implicit: delivery }"
+            />
+          } @else {
+            <button type="button" class="btn sm" (click)="markReceived(delivery)">
+              <app-icon name="check" [size]="14" />
+              Mark Received
+            </button>
+            <button
+              type="button"
+              class="btn2 sm"
+              [attr.aria-label]="'Edit ' + delivery.description"
+              (click)="startEdit(delivery)"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              class="btn2 sm"
+              [attr.aria-label]="'Attachments for ' + delivery.description"
+              (click)="openFiles(delivery.id)"
+            >
+              <app-icon name="upload" [size]="14" />
+              Attachments
+              @if (delivery.attachment_count) {
+                <span class="num muted-sm">{{ delivery.attachment_count }}</span>
+              }
+            </button>
+            <span class="spacer"></span>
+            <button
+              type="button"
+              class="link quiet"
+              [attr.aria-label]="'Archive ' + delivery.description"
+              (click)="archive(delivery)"
+            >
+              Archive
+            </button>
+          }
+        </div>
+      </article>
+    }
   </div>
 
-  @if (deliveries.error()) {
-    <p class="banner warn t-small">{{ deliveries.error() }}</p>
+  @if (outstandingList().total > pageSize) {
+    <app-pagination
+      [total]="outstandingList().total"
+      [page]="outstandingPage()"
+      noun="items"
+      label="Outstanding deliveries pagination"
+      (pageChange)="goToOutstanding($event)"
+    />
   }
+}
 
-  @if (lastArchived(); as archived) {
-    <p class="banner t-small">
-      {{ archived.description }} is archived.
-      <button type="button" class="link-action" (click)="restoreLastArchived()">Restore</button>
-    </p>
-  }
-
-  <section class="block">
-    <div class="block-head">
-      <h3 class="t-heading">Outstanding</h3>
-      <span class="t-small muted">{{ outstandingSummary() }}</span>
-    </div>
-
-    @if (outstandingRows().length === 0) {
-      @if (outstandingStatus() === 'ready') {
-        <div class="card">
-          <p class="t-body">No outstanding items.</p>
-          <p class="t-small">
-            Select "Outstanding Delivery" when adding an expense to list it here.
-          </p>
-        </div>
-      } @else if (outstandingStatus() !== 'error') {
-        <p class="t-small muted">Loading deliveries…</p>
-      }
-    } @else {
-      @for (delivery of outstandingRows(); track delivery.id) {
-        @if (editing() === delivery.id) {
-          <div class="outstanding editing">
-            <div class="edit-fields">
-              <div class="field">
-                <label class="t-micro" [attr.for]="'delivery-description-' + delivery.id"
-                  >Description</label
-                >
-                <input
-                  [id]="'delivery-description-' + delivery.id"
-                  class="input-field"
-                  type="text"
-                  [value]="editDescription()"
-                  (input)="editDescription.set(value($event))"
-                  (keyup.enter)="saveEdit(delivery)"
-                />
-              </div>
-              <div class="field">
-                <label class="t-micro" [attr.for]="'delivery-expected-' + delivery.id"
-                  >Expected</label
-                >
-                <input
-                  [id]="'delivery-expected-' + delivery.id"
-                  class="input-field"
-                  type="date"
-                  [value]="editExpected()"
-                  (input)="editExpected.set(value($event))"
-                  (keyup.enter)="saveEdit(delivery)"
-                />
-              </div>
-            </div>
-            @if (editingParent(); as parent) {
-              <app-attachments class="attachments" [parent]="parent" />
-              <app-change-history
-                class="changes"
-                [target]="{ entity: 'delivery', id: parent.id }"
-                [exponent]="project().currency_exponent"
-              />
+@if (receivedRows().length > 0) {
+  <section class="card list received-list" aria-labelledby="commitments-received">
+    <h3 id="commitments-received" class="card-head lbl">Received</h3>
+    @for (delivery of receivedRows(); track delivery.id) {
+      <div class="card-row received" [class.archived]="delivery.archived_at">
+        <span class="received-text">
+          <span class="received-description">{{ delivery.description }}</span>
+          <span class="sub">
+            {{ vendorName(delivery) }} &middot; received {{ receivedOn(delivery) }} &middot;
+            <span class="num">{{ money(delivery.amount) }}</span>
+            @if (delivery.archived_at) {
+              &middot; archived
             }
-            <div class="edit-actions">
-              <app-button variant="secondary" (pressed)="cancelEdit()">Cancel</app-button>
-              <app-button [disabled]="!canSaveEdit()" (pressed)="saveEdit(delivery)"
-                >Save</app-button
-              >
-            </div>
-          </div>
-        } @else {
-          <div
-            class="outstanding"
-            [class.archived]="delivery.archived_at"
-            [class.overdue]="delivery.is_overdue && !delivery.archived_at"
-          >
-            <span class="delivery-text">
-              <span class="delivery-description">{{ delivery.description }}</span>
-              @if (delivery.archived_at) {
-                <span class="delivery-detail">{{ vendorName(delivery) }} &middot; archived</span>
-              } @else {
-                <span class="delivery-detail"
-                  >{{ vendorName(delivery) }} &middot; {{ outstandingDetail(delivery) }}</span
-                >
-              }
-              @if (delivery.is_overdue && !delivery.archived_at) {
-                <span class="overdue-tag t-micro">Overdue</span>
-              }
-            </span>
-            <span class="delivery-actions">
-              <span class="outstanding-amount t-mono">{{ money(delivery.amount) }}</span>
-              @if (delivery.archived_at) {
-                @if (pendingDelete() === delivery.id) {
-                  <div class="confirm-delete">
-                    <span class="t-small danger-text">Type DELETE to confirm:</span>
-                    <input
-                      appDeleteConfirm
-                      class="input-field delete-input"
-                      [value]="deleteConfirmationText()"
-                      (input)="deleteConfirmationText.set(value($event))"
-                    />
-                    <app-button
-                      variant="danger"
-                      [disabled]="!canConfirmDelete()"
-                      (pressed)="deletePermanently(delivery)"
-                    >
-                      Delete
-                    </app-button>
-                    <app-button variant="secondary" (pressed)="cancelDelete()">Cancel</app-button>
-                  </div>
-                } @else {
-                  <app-button variant="secondary" (pressed)="toggleInspect(delivery.id)">
-                    {{ inspecting() === delivery.id ? 'Hide Details' : 'Details' }}
-                  </app-button>
-                  <app-button variant="secondary" (pressed)="restore(delivery)">Restore</app-button>
-                  <app-button variant="danger" (pressed)="requestDelete(delivery.id)"
-                    >Delete</app-button
-                  >
-                }
-              } @else {
-                <app-button variant="secondary" (pressed)="startEdit(delivery)">Edit</app-button>
-                <app-archive-confirm text="Archive" (confirmed)="archive(delivery)" />
-                <app-button (pressed)="markReceived(delivery)">Mark Received</app-button>
-              }
-            </span>
-          </div>
-          @if (inspecting() === delivery.id && inspectingParent(); as parent) {
-            <div class="outstanding editing">
-              <app-attachments
-                class="attachments"
-                [parent]="parent"
-                [readonly]="!!delivery.archived_at"
-                [initialIncludeArchived]="!!delivery.archived_at"
-              />
-              <app-change-history
-                class="changes"
-                [target]="{ entity: 'delivery', id: parent.id }"
-                [exponent]="project().currency_exponent"
-              />
-            </div>
+          </span>
+        </span>
+        <span class="spacer"></span>
+        <span class="row-actions">
+          @if (delivery.archived_at) {
+            <ng-container
+              [ngTemplateOutlet]="archivedActions"
+              [ngTemplateOutletContext]="{ $implicit: delivery }"
+            />
+          } @else {
+            <button
+              type="button"
+              class="btn2 sm"
+              [attr.aria-label]="'Mark ' + delivery.description + ' outstanding'"
+              (click)="markOutstanding(delivery)"
+            >
+              Mark Outstanding
+            </button>
+            <button
+              type="button"
+              class="btn2 sm"
+              [attr.aria-label]="'Attachments for ' + delivery.description"
+              (click)="openFiles(delivery.id)"
+            >
+              <app-icon name="upload" [size]="14" />
+              Attachments
+            </button>
           }
-        }
-      }
-
-      <app-pagination
-        [total]="outstandingList().total"
-        [page]="outstandingPage()"
-        noun="items"
-        label="Outstanding deliveries pagination"
-        (pageChange)="goToOutstanding($event)"
-      />
+        </span>
+      </div>
     }
   </section>
 
-  @if (receivedRows().length > 0) {
-    <section class="block">
-      <h3 class="t-heading">Received</h3>
-      @for (delivery of receivedRows(); track delivery.id) {
-        <div class="received" [class.archived]="delivery.archived_at">
-          <span class="delivery-text">
-            <span class="received-description">{{ delivery.description }}</span>
-            <span class="t-small muted">
-              {{ vendorName(delivery) }} &middot; received {{ receivedOn(delivery) }}
-              @if (delivery.archived_at) {
-                &middot; archived
-              }
-            </span>
-          </span>
-          <span class="delivery-actions">
-            <span class="received-amount t-mono">{{ money(delivery.amount) }}</span>
-            @if (delivery.archived_at) {
-              @if (pendingDelete() === delivery.id) {
-                <div class="confirm-delete">
-                  <span class="t-small danger-text">Type DELETE to confirm:</span>
-                  <input
-                    appDeleteConfirm
-                    class="input-field delete-input"
-                    [value]="deleteConfirmationText()"
-                    (input)="deleteConfirmationText.set(value($event))"
-                  />
-                  <app-button
-                    variant="danger"
-                    [disabled]="!canConfirmDelete()"
-                    (pressed)="deletePermanently(delivery)"
-                  >
-                    Delete
-                  </app-button>
-                  <app-button variant="secondary" (pressed)="cancelDelete()">Cancel</app-button>
-                </div>
-              } @else {
-                <app-button variant="secondary" (pressed)="toggleInspect(delivery.id)">
-                  {{ inspecting() === delivery.id ? 'Hide Details' : 'Details' }}
-                </app-button>
-                <app-button variant="secondary" (pressed)="restore(delivery)">Restore</app-button>
-                <app-button variant="danger" (pressed)="requestDelete(delivery.id)"
-                  >Delete</app-button
-                >
-              }
-            } @else {
-              <app-button variant="secondary" (pressed)="toggleInspect(delivery.id)">
-                {{ inspecting() === delivery.id ? 'Hide Details' : 'Details' }}
-              </app-button>
-              <app-button variant="secondary" (pressed)="markOutstanding(delivery)"
-                >Mark Outstanding</app-button
-              >
-            }
-          </span>
-        </div>
-        @if (inspecting() === delivery.id && inspectingParent(); as parent) {
-          <div class="outstanding editing">
-            <app-attachments
-              class="attachments"
-              [parent]="parent"
-              [readonly]="!!delivery.archived_at"
-              [initialIncludeArchived]="!!delivery.archived_at"
-            />
-            <app-change-history
-              class="changes"
-              [target]="{ entity: 'delivery', id: parent.id }"
-              [exponent]="project().currency_exponent"
-            />
-          </div>
-        }
-      }
-
-      <app-pagination
-        [total]="receivedList().total"
-        [page]="receivedPage()"
-        noun="items"
-        label="Received deliveries pagination"
-        (pageChange)="goToReceived($event)"
-      />
-    </section>
+  @if (receivedList().total > pageSize) {
+    <app-pagination
+      [total]="receivedList().total"
+      [page]="receivedPage()"
+      noun="items"
+      label="Received deliveries pagination"
+      (pageChange)="goToReceived($event)"
+    />
   }
-</div>
+} @else if (outstandingRows().length > 0) {
+  <p class="sub hint">
+    Received deliveries move to the Received list and can be marked outstanding again.
+  </p>
+}
+
+<ng-template #archivedActions let-delivery>
+  @if (pendingDelete() === delivery.id) {
+    <span class="confirm-delete">
+      <span class="t-small error-text">Type DELETE to confirm:</span>
+      <input
+        appDeleteConfirm
+        class="in delete-input"
+        [value]="deleteConfirmationText()"
+        (input)="deleteConfirmationText.set(value($event))"
+      />
+      <button
+        type="button"
+        class="btn-danger sm"
+        [disabled]="!canConfirmDelete()"
+        (click)="deletePermanently(delivery)"
+      >
+        Delete
+      </button>
+      <button type="button" class="btn2 sm" (click)="cancelDelete()">Cancel</button>
+    </span>
+  } @else {
+    <button
+      type="button"
+      class="btn2 sm"
+      [attr.aria-label]="'Details for ' + delivery.description"
+      (click)="openFiles(delivery.id)"
+    >
+      Details
+    </button>
+    <button
+      type="button"
+      class="btn2 sm"
+      [attr.aria-label]="'Restore ' + delivery.description"
+      (click)="restore(delivery)"
+    >
+      Restore
+    </button>
+    <button
+      type="button"
+      class="btn-danger sm"
+      [attr.aria-label]="'Delete ' + delivery.description"
+      (click)="requestDelete(delivery.id)"
+    >
+      Delete
+    </button>
+  }
+</ng-template>
+
+<app-drawer
+  [open]="drawerOpen()"
+  [title]="drawerTitle()"
+  [subtitle]="drawerDelivery()?.description ?? project().name"
+  (closeRequested)="closeDrawer()"
+>
+  @if (adding()) {
+    <div class="form">
+      <p class="t-small muted">
+        The expense is already counted as spent, so a delivery does not change any total.
+      </p>
+      <div class="field">
+        <span>Expense</span>
+        <app-option-picker
+          label="Expense"
+          [options]="expenseOptions()"
+          [value]="newExpenseId()"
+          [serverFilter]="true"
+          [total]="deliveries.expenseChoicesTotal()"
+          [loading]="deliveries.expenseChoicesLoading()"
+          (valueChange)="newExpenseId.set($event)"
+          (searchChange)="deliveries.loadExpenseChoices(project().id, $event)"
+        />
+      </div>
+      <label class="field">
+        Description
+        <input
+          class="in"
+          type="text"
+          placeholder="Defaults to the expense description"
+          [value]="newDescription()"
+          (input)="newDescription.set(value($event))"
+        />
+      </label>
+      <label class="field">
+        Expected
+        <input
+          class="in"
+          type="date"
+          [value]="newExpected()"
+          (input)="newExpected.set(value($event))"
+        />
+      </label>
+      <div class="form-actions">
+        <app-button variant="secondary" (pressed)="cancelAdd()">Cancel</app-button>
+        <app-button
+          [disabled]="!newExpenseId()"
+          [loading]="deliveries.saving()"
+          (pressed)="saveNew()"
+        >
+          Save Delivery
+        </app-button>
+      </div>
+    </div>
+  } @else if (drawerDelivery(); as delivery) {
+    @if (editing()) {
+      <div class="form">
+        <label class="field">
+          Description
+          <input
+            class="in"
+            type="text"
+            [value]="editDescription()"
+            (input)="editDescription.set(value($event))"
+            (keyup.enter)="saveEdit(delivery)"
+          />
+        </label>
+        <label class="field">
+          Expected
+          <input
+            class="in"
+            type="date"
+            [value]="editExpected()"
+            (input)="editExpected.set(value($event))"
+            (keyup.enter)="saveEdit(delivery)"
+          />
+        </label>
+        <div class="form-actions">
+          <app-button variant="secondary" (pressed)="cancelEdit()">Cancel</app-button>
+          <app-button
+            [disabled]="!canSaveEdit()"
+            [loading]="deliveries.saving()"
+            (pressed)="saveEdit(delivery)"
+          >
+            Save
+          </app-button>
+        </div>
+      </div>
+    }
+    @if (drawerParent(); as parent) {
+      <div class="drawer-section" [class.first]="!editing()">
+        <app-attachments
+          [parent]="parent"
+          [readonly]="!!delivery.archived_at"
+          [initialIncludeArchived]="!!delivery.archived_at"
+        />
+        <app-change-history
+          [target]="{ entity: 'delivery', id: parent.id }"
+          [exponent]="project().currency_exponent"
+        />
+      </div>
+    }
+  }
+</app-drawer>

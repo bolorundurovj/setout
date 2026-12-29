@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import type { AgreementRead, ProjectRead } from '@setout/api-client';
-import { PersonService } from '../people/person.service';
-import { ToastService } from '../toast.service';
+import type { AgreementRead, ExpenseRead, ProjectRead } from '@setout/api-client';
+import { provideRouter } from '@angular/router';
+import { ToastService, type ToastOptions } from '../toast.service';
 import { ExpenseService } from '../expenses/expense.service';
 import { VendorService } from '../vendors/vendor.service';
 import { AgreementService } from './agreement.service';
@@ -44,12 +44,17 @@ function agreement(over: Partial<AgreementRead> = {}): AgreementRead {
 
 describe('AgreementsComponent', () => {
   let created: unknown[][];
-  let advances: unknown[][];
+  let archivedIds: string[];
+  let restoredIds: string[];
+  let toasts: { message: string; options?: ToastOptions }[];
   let agreementExpenses: unknown[][];
+  let expensesByAgreement: Record<string, Partial<ExpenseRead>[]> = {};
 
   function render(rows: AgreementRead[] = [], balances: unknown[] = []) {
     created = [];
-    advances = [];
+    archivedIds = [];
+    restoredIds = [];
+    toasts = [];
     agreementExpenses = [];
     const service = {
       agreements: () => rows,
@@ -58,10 +63,10 @@ describe('AgreementsComponent', () => {
       status: () => 'ready',
       balancesStatus: () => 'ready',
       balancesTotal: () => balances.length,
-      agreementExpenses: () => ({}),
+      agreementExpenses: () => expensesByAgreement,
+      categoryNames: () => new Map([['c1', 'Structure and exterior']]),
       agreementTotal: () => rows.length,
       advanceTotal: () => 0,
-      advancePage: () => 1,
       hasMore: () => false,
       loadAll: async () => undefined,
       loadMore: async () => undefined,
@@ -76,11 +81,14 @@ describe('AgreementsComponent', () => {
         created.push(args);
         return agreement();
       },
-      createAdvance: async (...args: unknown[]) => {
-        advances.push(args);
-        return { id: 'ad1', person_name: 'Mummy', amount: 10_000_000 };
+      edit: async () => agreement(),
+      archive: async (id: string) => {
+        archivedIds.push(id);
       },
-      archive: async () => undefined,
+      restore: async (id: string) => {
+        restoredIds.push(id);
+        return agreement({ id });
+      },
       archiveAdvance: async () => undefined,
       delete: async () => undefined,
       deleteAdvance: async () => undefined,
@@ -111,8 +119,14 @@ describe('AgreementsComponent', () => {
         { provide: AgreementService, useValue: service },
         { provide: ExpenseService, useValue: expenses },
         { provide: VendorService, useValue: choiceServiceStub },
-        { provide: PersonService, useValue: choiceServiceStub },
-        { provide: ToastService, useValue: { show: () => undefined } },
+        provideRouter([]),
+        {
+          provide: ToastService,
+          useValue: {
+            show: (message: string, _type?: string, options?: ToastOptions) =>
+              toasts.push({ message, options }),
+          },
+        },
       ],
     });
     const fixture = TestBed.createComponent(AgreementsComponent);
@@ -161,25 +175,6 @@ describe('AgreementsComponent', () => {
     });
   });
 
-  it('labels a positive balance as unspent and a negative one as owed', () => {
-    const component = render();
-    expect(component.balanceDirection(37_500_00)).toBe('Unspent');
-    expect(component.balanceDirection(-11_000_00)).toBe('Owed');
-    expect(component.balanceDirection(0)).toBe('Unspent');
-  });
-
-  it('does not issue an advance without a person and an amount', async () => {
-    const component = render();
-    expect(component.canSaveAdvance()).toBe(false);
-
-    component.personId.set('pe1');
-    component.advanceAmount.set('100000');
-    expect(component.canSaveAdvance()).toBe(true);
-
-    await component.saveAdvance();
-    expect(advances[0][1]).toEqual({ person_id: 'pe1', amount: 10_000_000 });
-  });
-
   it('records an expense assigned to the agreement', async () => {
     const component = render([agreement()]);
     component.startExpense('a1');
@@ -203,9 +198,44 @@ describe('AgreementsComponent', () => {
     expect(component.canSaveExpense()).toBe(false);
   });
 
-  it('formats amounts without the currency symbol', () => {
+  it('archives without a confirmation and offers Undo in the toast', async () => {
+    const component = render([agreement()]);
+    await component.archive(agreement());
+    expect(archivedIds).toEqual(['a1']);
+    expect(toasts[0].options?.action?.label).toBe('Undo');
+
+    toasts[0].options?.action?.run();
+    await Promise.resolve();
+    expect(restoredIds).toEqual(['a1']);
+  });
+
+  it('names the category when every payment shares one', () => {
+    expensesByAgreement = {
+      a1: [
+        { id: 'e1', category_id: 'c1' },
+        { id: 'e2', category_id: 'c1' },
+      ],
+    };
     const component = render();
-    expect(component.formatAmount(22_300_000)).toBe('223,000');
-    expect(component.formatAmount(6_000_000)).toBe('60,000');
+    expect(component.categoryOf('a1')).toBe('Structure and exterior');
+    expensesByAgreement = {
+      a1: [
+        { id: 'e1', category_id: 'c1' },
+        { id: 'e2', category_id: null },
+      ],
+    };
+    expect(component.categoryOf('a1')).toBeNull();
+    expensesByAgreement = {};
+  });
+
+  it('opens one drawer at a time', () => {
+    const component = render([agreement()]);
+    component.startEdit(agreement());
+    expect(component.drawerTitle()).toBe('Edit Agreement');
+    component.startExpense('a1');
+    expect(component.editing()).toBeNull();
+    expect(component.drawerTitle()).toBe('Record Payment');
+    component.closeDrawer();
+    expect(component.drawerOpen()).toBe(false);
   });
 });

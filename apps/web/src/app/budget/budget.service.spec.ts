@@ -186,6 +186,24 @@ describe('BudgetService', () => {
     expect(names).toContain('getProjectBudget');
   });
 
+  it('keeps archived categories listed when reloading after a change', async () => {
+    const service = configure((name) =>
+      name === 'getProjectBudget'
+        ? {
+            project_id: 'p1',
+            currency_code: 'NGN',
+            currency_exponent: 2,
+            budgeted_amount: 0,
+            categories: [],
+          }
+        : { items: [], total: 0, limit: 100, offset: 0 },
+    );
+    await service.load('p1', true);
+    await service.addCategory('p1', { name: 'Roofing' });
+    const reloads = calls.filter((entry) => entry['call'] === 'getProjectBudget');
+    expect(reloads.map((entry) => entry['include_archived'])).toEqual([true, true]);
+  });
+
   describe('status', () => {
     it('moves from loading to ready or error', async () => {
       let fail = false;
