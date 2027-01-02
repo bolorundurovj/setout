@@ -26,7 +26,7 @@
     "@angular-devkit/core" "22.1.6"
     rxjs "7.8.2"
 
-"@angular-devkit/core@22.1.6", "@angular-devkit/core@>= 22.0.0 < 23.0.0":
+"@angular-devkit/core@22.1.6":
   version "22.1.6"
   resolved "https://registry.yarnpkg.com/@angular-devkit/core/-/core-22.1.6.tgz#599244803509e060d7d28a8ce966f5f5fb79ccc1"
   integrity sha512-KLBsZoc2RhOy0xSdeYcLoSOqV/fBP3feBmhY9o12ry2IuyW/17sCmWr6XbIfTIYQN6M98Y1ewmwVNFsvV5b0gA==
@@ -38,7 +38,7 @@
     rxjs "7.8.2"
     source-map "0.7.6"
 
-"@angular-devkit/core@22.2.4":
+"@angular-devkit/core@22.2.4", "@angular-devkit/core@>= 22.0.0 < 23.0.0":
   version "22.2.4"
   resolved "https://registry.yarnpkg.com/@angular-devkit/core/-/core-22.2.4.tgz#062f946ebdb4fa12483f60fc11aadd073584fbb7"
   integrity sha512-HDlsVK/qN7p5ttKgPvVLo87yrN0UcHR7OyQo1n/lvvMQcYrA0n01E+ix4t+q4C04ifpMbNQtrK0I1222OKi99w==
@@ -50,7 +50,7 @@
     rxjs "7.8.2"
     source-map "0.8.0"
 
-"@angular-devkit/schematics@22.2.4":
+"@angular-devkit/schematics@22.2.4", "@angular-devkit/schematics@>= 22.0.0 < 23.0.0":
   version "22.2.4"
   resolved "https://registry.yarnpkg.com/@angular-devkit/schematics/-/schematics-22.2.4.tgz#045e1400b48bd2254e98daf95cbb2fb315add9f2"
   integrity sha512-9pRNtcZN87yM7KQX+HTxGatrm86y30JxVwkF2WNG1pR0e9yeiYWc1KQ5hRS1Nq1LULoP95HApc+TBXqUXzF4Ag==
@@ -61,76 +61,65 @@
     ora "9.4.1"
     rxjs "7.8.2"
 
-"@angular-devkit/schematics@>= 22.0.0 < 23.0.0":
-  version "22.1.6"
-  resolved "https://registry.yarnpkg.com/@angular-devkit/schematics/-/schematics-22.1.6.tgz#d986d201efa9943a276253b4b52918ada3c2238c"
-  integrity sha512-IbDO9KbQyQm20uinsfT8d9ZtQw41/WVutI/65mAw39WZfN8Ky+MOgOUJCGLiSccMprvZ9YdodBTnN9bLH149Ag==
-  dependencies:
-    "@angular-devkit/core" "22.1.6"
-    jsonc-parser "3.3.1"
-    magic-string "1.0.0"
-    ora "9.4.1"
-    rxjs "7.8.2"
-
-"@angular-eslint/builder@22.2.0":
-  version "22.2.0"
-  resolved "https://registry.yarnpkg.com/@angular-eslint/builder/-/builder-22.2.0.tgz#c193b07a64c8f7bf7a34395ad5592308b3462aa5"
-  integrity sha512-X5r6JG2VC0aZBayHM9tJYZIF5KWBo2opC4uHndhZqQqb3TmX/KYlgbMlTC4HIAXQlTXfTNbjHW8mhhAwGOaNMA==
+"@angular-eslint/builder@22.9.0":
+  version "22.9.0"
+  resolved "https://registry.yarnpkg.com/@angular-eslint/builder/-/builder-22.9.0.tgz#66bdf1ea1c708abde07c66d27b49c684e949c1d7"
+  integrity sha512-eN5grsPilPbOXLZUvo4TvxPVR/iwSxC4cdKH1PIi15txE2KZia65p7NisE+N+Jt5dGQ7NGrfa5L2QzdONhn+wA==
   dependencies:
     "@angular-devkit/architect" ">= 0.2200.0 < 0.2300.0"
     "@angular-devkit/core" ">= 22.0.0 < 23.0.0"
 
-"@angular-eslint/bundled-angular-compiler@22.2.0":
-  version "22.2.0"
-  resolved "https://registry.yarnpkg.com/@angular-eslint/bundled-angular-compiler/-/bundled-angular-compiler-22.2.0.tgz#4b82037f1edc36d43ca4f97b3140ea10f1dccec7"
-  integrity sha512-JYjUXcnZCMg23HXvHnaGcMvVF0WP9b/n9I9Oz3zY+lH2A2HkcCUYnTg3lhDghZfCcermNaz+JvXp88NX+cgA6A==
+"@angular-eslint/bundled-angular-compiler@22.9.0":
+  version "22.9.0"
+  resolved "https://registry.yarnpkg.com/@angular-eslint/bundled-angular-compiler/-/bundled-angular-compiler-22.9.0.tgz#2376134b8e63615dd6d56bc36906d64dd110287a"
+  integrity sha512-v9izdZzAFcxRVw4hpeR9Zj+SK8re2e/wzJGIdqjZhgYMGFAIFHhCslwLudWQKqADJGHRxMsJjm5EU/XBfWnRMQ==
 
-"@angular-eslint/eslint-plugin-template@22.2.0":
-  version "22.2.0"
-  resolved "https://registry.yarnpkg.com/@angular-eslint/eslint-plugin-template/-/eslint-plugin-template-22.2.0.tgz#f6cf57bec35fae125903623a15484c96024e8cef"
-  integrity sha512-v/X8/QJXWXaOkU8chmIPWu/86JAca5Tje6EFIf3G2VOxxuGzDpCPPuAKLBclhK+dtFHuJnqKYKZOfcdXqzj9eg==
+"@angular-eslint/eslint-plugin-template@22.9.0":
+  version "22.9.0"
+  resolved "https://registry.yarnpkg.com/@angular-eslint/eslint-plugin-template/-/eslint-plugin-template-22.9.0.tgz#547d74b9ba43187536be6f2e559e0afe14009f16"
+  integrity sha512-QxASboqDQOB8oDoy0C2KNQCvBav0nYFgjUz0qlo1SLwLh3CP0k1NoSw5wHI590RW9eW33mx0XBh/NMH+LCPZSw==
   dependencies:
-    "@angular-eslint/bundled-angular-compiler" "22.2.0"
-    "@angular-eslint/utils" "22.2.0"
+    "@angular-eslint/bundled-angular-compiler" "22.9.0"
+    "@angular-eslint/utils" "22.9.0"
     aria-query "5.3.2"
     axobject-query "4.1.0"
 
-"@angular-eslint/eslint-plugin@22.2.0":
-  version "22.2.0"
-  resolved "https://registry.yarnpkg.com/@angular-eslint/eslint-plugin/-/eslint-plugin-22.2.0.tgz#de88f3894d0c7a4b93fb8baf8e7c63507ce0c72b"
-  integrity sha512-ceA/aluyI7LKii+IaIjhoVCqJ3oPKC+3kqUf/DpWrgVsCbbLoW+iXCQVqMnlDZG1lagpLaqe6cIbVaH897yjPA==
+"@angular-eslint/eslint-plugin@22.9.0":
+  version "22.9.0"
+  resolved "https://registry.yarnpkg.com/@angular-eslint/eslint-plugin/-/eslint-plugin-22.9.0.tgz#41e49ed4143e9b3f0b2041618d23652440748e11"
+  integrity sha512-ukf+ES0gxD4td8ZDPDBJVHfPlt+vYF71Ct+mx7OVH3ezMmEnQaLM33vaVRy35P3KefVsNoDQzlhyHd84/AMa9A==
   dependencies:
-    "@angular-eslint/bundled-angular-compiler" "22.2.0"
-    "@angular-eslint/utils" "22.2.0"
+    "@angular-eslint/bundled-angular-compiler" "22.9.0"
+    "@angular-eslint/utils" "22.9.0"
     ts-api-utils "^2.1.0"
 
-"@angular-eslint/schematics@22.2.0":
-  version "22.2.0"
-  resolved "https://registry.yarnpkg.com/@angular-eslint/schematics/-/schematics-22.2.0.tgz#a032ca0d3c3e27b8761f5de4341ed7349792ed14"
-  integrity sha512-KDtjpkAUOO+wK9J5HtRQtS5lwn5UHGMLEPVFznwrK+5hrNGN9LzfAzDhAHA9y+YoplqGK/Romm4v0384e+BiWw==
+"@angular-eslint/schematics@22.9.0":
+  version "22.9.0"
+  resolved "https://registry.yarnpkg.com/@angular-eslint/schematics/-/schematics-22.9.0.tgz#1741a1717f995d18467a5f3e214a713954c8b0f4"
+  integrity sha512-sf80sVYLzT+SCWkoP1yjypbhmd1HH2mIpIdcKJTuMXp7DZ6xkmZuX2/3y4ySXUoU5c8oScBBPlPUjXLT4uaQUg==
   dependencies:
     "@angular-devkit/core" ">= 22.0.0 < 23.0.0"
     "@angular-devkit/schematics" ">= 22.0.0 < 23.0.0"
-    "@angular-eslint/eslint-plugin" "22.2.0"
-    "@angular-eslint/eslint-plugin-template" "22.2.0"
-    ignore "7.0.6"
-    semver "7.8.5"
+    "@angular-eslint/eslint-plugin" "22.9.0"
+    "@angular-eslint/eslint-plugin-template" "22.9.0"
+    ignore "7.0.17"
+    semver "7.8.6"
     strip-json-comments "3.1.1"
 
-"@angular-eslint/template-parser@22.2.0":
-  version "22.2.0"
-  resolved "https://registry.yarnpkg.com/@angular-eslint/template-parser/-/template-parser-22.2.0.tgz#699dc429f76703e60fd203f631f4e2d8197abc85"
-  integrity sha512-RCDEzYRFIV8UPWsAgj8v8ryKwXq+wAmEHqMJRqMdAGXRWrxziWvCxI7nCsj74u/11GXZKSAz3SQmwfkdWiZEQA==
+"@angular-eslint/template-parser@22.9.0":
+  version "22.9.0"
+  resolved "https://registry.yarnpkg.com/@angular-eslint/template-parser/-/template-parser-22.9.0.tgz#295526728c4882c155f82ea591975e5180484688"
+  integrity sha512-J2bTAPeg9HwBg6WK6zdMk1BlcJ8/gpiYM8Ho+f54oSmq6CWk7ZEPvPJdj7GgvKsLrwg0lxBG9sqZsW5BftHFrg==
   dependencies:
-    "@angular-eslint/bundled-angular-compiler" "22.2.0"
+    "@angular-eslint/bundled-angular-compiler" "22.9.0"
     eslint-scope "9.1.2"
 
-"@angular-eslint/utils@22.2.0":
-  version "22.2.0"
-  resolved "https://registry.yarnpkg.com/@angular-eslint/utils/-/utils-22.2.0.tgz#45690e50a834a548577278dbbdacc8361b2b6d1d"
-  integrity sha512-hAAMlPhaoLI0W4CmICrLp58Jm0pMs4OBL/DYvjFu7cdoey0fRMRBiHV1Fw5lT1oHtLjsFj0n6TzvpbjGYkaYvw==
+"@angular-eslint/utils@22.9.0":
+  version "22.9.0"
+  resolved "https://registry.yarnpkg.com/@angular-eslint/utils/-/utils-22.9.0.tgz#b8ce0cbf989c01ab68a92753d8244a75c4cd00ff"
+  integrity sha512-HQYJO1lP393HW2gdv/f+vhRZBW1KnAMQZVPVttfhwilHr+wSt6XQdH3MULJdNnJAfQqBj1bR/5zVHCXWDm74TA==
   dependencies:
-    "@angular-eslint/bundled-angular-compiler" "22.2.0"
+    "@angular-eslint/bundled-angular-compiler" "22.9.0"
 
 "@angular/build@22.2.4":
   version "22.2.4"
@@ -994,7 +983,7 @@
   resolved "https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz"
   integrity sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==
 
-"@jridgewell/sourcemap-codec@^1.4.14", "@jridgewell/sourcemap-codec@^1.5.0", "@jridgewell/sourcemap-codec@^1.5.5", "@jridgewell/sourcemap-codec@^1.6.0", "@jridgewell/sourcemap-codec@^1.6.0-beta.0":
+"@jridgewell/sourcemap-codec@^1.4.14", "@jridgewell/sourcemap-codec@^1.5.0", "@jridgewell/sourcemap-codec@^1.6.0", "@jridgewell/sourcemap-codec@^1.6.0-beta.0":
   version "1.6.0"
   resolved "https://registry.yarnpkg.com/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz#f4c663e862f06dc98ca4d453862c46902789a18d"
   integrity sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==
@@ -1695,15 +1684,10 @@
     debug "^4.4.3"
     ts-api-utils "^2.5.0"
 
-"@typescript-eslint/types@8.68.0", "@typescript-eslint/types@^8.68.0":
+"@typescript-eslint/types@8.68.0", "@typescript-eslint/types@^8.0.0", "@typescript-eslint/types@^8.68.0":
   version "8.68.0"
   resolved "https://registry.yarnpkg.com/@typescript-eslint/types/-/types-8.68.0.tgz#3f9d4e62fbe5728f09403cdc7b4d58af842ac1af"
   integrity sha512-9RnpsGJjrAllCMefGVVsImJM24YurhC0Q1h4UbvivtvOqXmR/vEJge2OoE++z9m6hyg8T1Q8t5SNT6tHSbrxcg==
-
-"@typescript-eslint/types@^8.0.0":
-  version "8.67.0"
-  resolved "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.67.0.tgz"
-  integrity sha512-sBtgslww8nsMYUjhdPBiSyUqSzT8uR6g93A2QXnQC8+cGdjz0CyaOdqHDRJb1AtORbZCNUJBBeFA/tNR2uQmww==
 
 "@typescript-eslint/typescript-estree@8.68.0":
   version "8.68.0"
@@ -1826,18 +1810,18 @@ ajv@^6.14.0:
     json-schema-traverse "^0.4.1"
     uri-js "^4.2.2"
 
-angular-eslint@22.2.0:
-  version "22.2.0"
-  resolved "https://registry.yarnpkg.com/angular-eslint/-/angular-eslint-22.2.0.tgz#47b9285fbe5f2302c63e3668c52d2c43251941ad"
-  integrity sha512-66myS9hmanwiRlOiEwfF126jypqwiD+zc2/9dcq8zZjadXRa83Znf3KPp/4kSmSsWmDei9FgYArSmdOkPuMJQA==
+angular-eslint@22.9.0:
+  version "22.9.0"
+  resolved "https://registry.yarnpkg.com/angular-eslint/-/angular-eslint-22.9.0.tgz#4f4292713cb8f3a1deb244cc607a627cc579cb3b"
+  integrity sha512-g19iSBbeV18ExWKhj31j1pjPdFMm4qAeAB3XRkV+MnsggH16YjI+nm48mcE7c6oGjrIPuSm3efYmjRB2DHBqUA==
   dependencies:
     "@angular-devkit/core" ">= 22.0.0 < 23.0.0"
     "@angular-devkit/schematics" ">= 22.0.0 < 23.0.0"
-    "@angular-eslint/builder" "22.2.0"
-    "@angular-eslint/eslint-plugin" "22.2.0"
-    "@angular-eslint/eslint-plugin-template" "22.2.0"
-    "@angular-eslint/schematics" "22.2.0"
-    "@angular-eslint/template-parser" "22.2.0"
+    "@angular-eslint/builder" "22.9.0"
+    "@angular-eslint/eslint-plugin" "22.9.0"
+    "@angular-eslint/eslint-plugin-template" "22.9.0"
+    "@angular-eslint/schematics" "22.9.0"
+    "@angular-eslint/template-parser" "22.9.0"
     "@typescript-eslint/types" "^8.0.0"
     "@typescript-eslint/utils" "^8.0.0"
 
@@ -2479,15 +2463,20 @@ iconv-lite@^0.7.2:
   dependencies:
     safer-buffer ">= 2.1.2 < 3.0.0"
 
-ignore@7.0.6, ignore@^7.0.5:
-  version "7.0.6"
-  resolved "https://registry.npmjs.org/ignore/-/ignore-7.0.6.tgz"
-  integrity sha512-BAg6QkE8W+TuQLrrw0Ugr7HegXduRuuj8/ti2kSOc+jz1dmx8/WNcjr6XGnq5YpDWxFwwaavqD0+jIUOKelTsw==
+ignore@7.0.17:
+  version "7.0.17"
+  resolved "https://registry.yarnpkg.com/ignore/-/ignore-7.0.17.tgz#53766c7486ac0b5a1449076bcf081bae0341436a"
+  integrity sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==
 
 ignore@^5.2.0:
   version "5.3.2"
   resolved "https://registry.npmjs.org/ignore/-/ignore-5.3.2.tgz"
   integrity sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==
+
+ignore@^7.0.5:
+  version "7.0.6"
+  resolved "https://registry.npmjs.org/ignore/-/ignore-7.0.6.tgz"
+  integrity sha512-BAg6QkE8W+TuQLrrw0Ugr7HegXduRuuj8/ti2kSOc+jz1dmx8/WNcjr6XGnq5YpDWxFwwaavqD0+jIUOKelTsw==
 
 immutable@^5.1.5:
   version "5.1.9"
@@ -2785,13 +2774,6 @@ lru-cache@^11.0.0, lru-cache@^11.1.0, lru-cache@^11.5.2:
   version "11.5.2"
   resolved "https://registry.npmjs.org/lru-cache/-/lru-cache-11.5.2.tgz"
   integrity sha512-4pfM1Ff0x50o0tQwb5ucw/RzNyD0/YJME6IVcStalZuMWxdt3sR3huStTtxz4PUmvZfRguvDejasvQ2kifR11g==
-
-magic-string@1.0.0:
-  version "1.0.0"
-  resolved "https://registry.npmjs.org/magic-string/-/magic-string-1.0.0.tgz"
-  integrity sha512-CGvjzMN08iv6w1mm4/x3Gh1hLb4VnyRUA15FFpl6CsCIGGoe36k7kY5KNz9QDbSBN5I/fWHM6ZlIkUTa5xdUEA==
-  dependencies:
-    "@jridgewell/sourcemap-codec" "^1.5.5"
 
 magic-string@1.4.1:
   version "1.4.1"
@@ -3412,6 +3394,11 @@ semver@7.8.5, semver@^7.0.0, semver@^7.3.5, semver@^7.7.3:
   resolved "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz"
   integrity sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==
 
+semver@7.8.6:
+  version "7.8.6"
+  resolved "https://registry.yarnpkg.com/semver/-/semver-7.8.6.tgz#67c0cda133a3ceb6f70b803e67625bf969000424"
+  integrity sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==
+
 shebang-command@^2.0.0:
   version "2.0.0"
   resolved "https://registry.npmjs.org/shebang-command/-/shebang-command-2.0.0.tgz"
@@ -3438,9 +3425,9 @@ slice-ansi@^9.0.0:
     is-fullwidth-code-point "^5.1.0"
 
 "source-map-js@>=0.6.2 <2.0.0", source-map-js@^1.2.1, source-map-js@^1.2.2, source-map-js@^1.3.0:
-  version "1.2.2"
-  resolved "https://registry.yarnpkg.com/source-map-js/-/source-map-js-1.2.2.tgz#79fb88d97535a21cb27162cb05d211b67acea4ab"
-  integrity sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==
+  version "1.3.0"
+  resolved "https://registry.yarnpkg.com/source-map-js/-/source-map-js-1.3.0.tgz#4456112bd033ae3ed9feaa584bec4f08a409b727"
+  integrity sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==
 
 source-map-support@0.5.21:
   version "0.5.21"
